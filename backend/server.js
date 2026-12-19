@@ -1,13 +1,23 @@
 const express = require('express');
+const dotenv = require('dotenv');
+const { testConnection } = require('./config/db');  //database calling
+const app = require('./app');
 
-const app = express();
+dotenv.config();
 
-app.get('/', (req, res) => {
-  res.send(' welcome to the era of Biology.!');
-});
 
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`Server is running on port -> ${PORT}`);
-});
 
+
+// server connection 
+
+const PORT = process.env.PORT || 5000;
+
+const startServer = async () => {
+    await testConnection(); // database calling 
+
+    app.listen(PORT, () => {
+        console.log(`Server running on port ${PORT}`);
+    });
+};
+
+startServer();
