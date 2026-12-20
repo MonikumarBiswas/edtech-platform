@@ -1,13 +1,19 @@
-const express = require('express');
+const path = require('path');
+const dotenv = require('dotenv');
 
-const app = express();
+dotenv.config({ path: path.resolve(__dirname, '.env') });
 
-app.get('/', (req, res) => {
-  res.send(' welcome to the era of Biology.!');
-});
+const { testConnection } = require('./config/db');
+const app = require('./app');
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`Server is running on port -> ${PORT}`);
-});
 
+const startServer = async () => {
+    await testConnection();
+
+    app.listen(PORT, () => {
+        console.log(`Server is running on port -> ${PORT}`);
+    });
+};
+
+startServer();
