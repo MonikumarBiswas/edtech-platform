@@ -1,111 +1,272 @@
-const bcrypt = require('bcrypt');
-const jwt = require('jsonwebtoken');
+const jwt = require("jsonwebtoken");
+const bcrypt = require("bcrypt");
 
-const {createUser, findUserByEmail,findUserById} = require('../models/user.model');
+const {
+  createUser,
+  findUserByEmail,
+  findUserById,
+} = require("../models/user.model");
 
+const {
+  sendVerificationOtp,
+  verifyEmail,
+  sendPasswordResetOtp,
+  resetPassword,
+} = require("./otp.service");
+
+const createError = (message, statusCode) => {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  throw error;
+};
+
+const validatePassword = (password) => {
+  if (typeof password !== "string" || password.length < 8) {
+    createError("Password must be at least 8 characters.", 400);
+  }
+
+  if (Buffer.byteLength(password, "utf8") > 72) {
+    createError("Password must not exceed 72 bytes.", 400);
+  }
+};
+
+// 1. Register user
 const registerUser = async (userData) => {
+  const { name, email, password, phone, profile_picture } = userData;
 
-    // 1. Validate required fields
-    const { name, email, password, phone, profile_picture  } = userData;
+  if (
+    typeof name !== "string" ||
+    typeof email !== "string" ||
+    !name.trim() ||
+    !email.trim()
+  ) {
+    createError("Name and email are required.", 400);
+  }
 
-    if (!name || !email || !password) {
-        const error = new Error('Name, email and password are required');
-        error.statusCode = 400;
-        throw error;
+  validatePassword(password);
+
+  const normalizedEmail = email.trim().toLowerCase();
+
+  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  if (!emailPattern.test(normalizedEmail)) {
+    createError("Invalid email address.", 400);
+  }
+
+  const existingUser = await findUserByEmail(normalizedEmail);
+
+  if (existingUser) {
+    createError("Email already registered.", 409);
+  }
+
+  const passwordHash = await bcrypt.hash(password, 12);
+
+  let userId;
+
+  try {
+    userId = await createUser({
+      name: name.trim(),
+      email: normalizedEmail,
+      password_hash: passwordHash,
+      phone: phone || null,
+      profile_picture: profile_picture || null,
+      status: "active",
+    });
+  } catch (error) {
+    if (error.code === "ER_DUP_ENTRY") {
+      createError("Email already registered.", 409);
     }
 
-    // 2. Normalize email
-    const normalizedEmail = email.trim().toLowerCase();
+    throw error;
+  }
+  const user = await findUserById(userId);
 
-    // 3. Check existing email
-    const existingUser = await findUserByEmail(normalizedEmail);
+  if (!user) {
+    throw new Error("Unable to retrieve registered user.");
+  }
 
-    if (existingUser) {
-        const error = new Error('Email already registered');
-        error.statusCode = 409;
-        throw error;
-    }
+  // Send verification OTP
+  try {
+    await sendVerificationOtp(user);
+  } catch (error) {
+    // User is already created. They can use resend verification.
+    const deliveryError = new Error(
+      "Account created, but verification email could not be sent. Please request another OTP.",
+    );
 
-    // 4. Hash password
-    const hashedPassword = await bcrypt.hash(password, 12);
+    deliveryError.statusCode = 503;
+    throw deliveryError;
+  }
 
-    // 5. Prepare user data
-    const newUser = {
-        name: name.trim(),
-        email: normalizedEmail,
-        password_hash: hashedPassword,
-        profile_picture: profile_picture ?? null,
-        phone: phone ?? null,
-        status: 'active'
-    };
-
-    // 6. Save user in database
-    const userId = await createUser(newUser);
-
-    // 7. Retrieve newly created user
-    const user = await findUserById(userId);
-
-    // 8. Never return password hash
-    const { password_hash, ...safeUser } = user;
-
-    return safeUser;
+  return {
+    user,
+    message: "Registration successful. Please verify your email.",
+  };
 };
 
-// Login user
+// 2. Login
 const loginUser = async (email, password) => {
+  if (
+    typeof email !== "string" ||
+    typeof password !== "string" ||
+    !email.trim() ||
+    !password
+  ) {
+    createError("Email and password are required.", 400);
+  }
 
-    // 1. Find user by email
-    const user = await findUserByEmail(email.trim().toLowerCase());
+  const user = await findUserByEmail(email.trim().toLowerCase());
 
-    if (!user) {
-        const error = new Error('Invalid email or password');
-        error.statusCode = 401;
-        throw error;
-    }
+  if (!user) {
+    createError("Invalid email or password.", 401);
+  }
 
-    // 2. Compare password
-    const isPasswordValid = await bcrypt.compare(
-        password,
-        user.password_hash
-    );
+  const passwordValid = await bcrypt.compare(password, user.password_hash);
 
-    if (!isPasswordValid) {
-        const error = new Error('Invalid email or password');
-        error.statusCode = 401;
-        throw error;
-    }
+  if (!passwordValid) {
+    createError("Invalid email or password.", 401);
+  }
 
-    // 3. Check account status
-    if (user.status !== 'active') {
-        const error = new Error('Your account is not active');
-        error.statusCode = 403;
-        throw error;
-    }
+  if (user.status !== "active") {
+    createError("Your account is not active.", 403);
+  }
 
-    // 4. Generate JWT token
-    const token = jwt.sign(
-        {
-            user_id: user.user_id,
-            email: user.email
-        },
-        process.env.JWT_SECRET,
-        {
-            expiresIn: process.env.JWT_EXPIRES_IN || '1d'
-        }
-    );
+  if (!user.email_verified_at) {
+    createError("Please verify your email before logging in.", 403);
+  }
 
-    // 5. Remove password hash
-    const { password_hash, ...safeUser } = user;
+  if (!process.env.JWT_SECRET) {
+    throw new Error("JWT_SECRET is not configured.");
+  }
 
-    // 6. Return token and user
-    return {
-        token,
-        user: safeUser
-    };
+  const token = jwt.sign(
+    {
+      sub: String(user.user_id),
+      token_version: user.token_version,
+    },
+    process.env.JWT_SECRET,
+    {
+      algorithm: "HS256",
+      expiresIn: process.env.JWT_EXPIRES_IN || "1d",
+    },
+  );
+
+  const { password_hash, ...safeUser } = user;
+
+  return {
+    token,
+    user: safeUser,
+  };
 };
 
+// 3. Verify email
+const verifyUserEmail = async (email, otp) => {
+  if (
+    typeof email !== "string" ||
+    typeof otp !== "string" ||
+    !/^\d{6}$/.test(otp)
+  ) {
+    createError("Valid email and six-digit OTP are required.", 400);
+  }
+
+  const user = await findUserByEmail(email.trim().toLowerCase());
+
+  if (!user) {
+    createError("Invalid or expired OTP.", 400);
+  }
+
+  if (user.email_verified_at) {
+    return { message: "Email is already verified." };
+  }
+
+  const result = await verifyEmail(user, otp);
+
+  if (result.status !== "verified") {
+    createError("Invalid, expired or exhausted OTP.", 400);
+  }
+
+  return {
+    message: "Email verified successfully. You can now log in.",
+  };
+};
+
+// 4. Resend verification OTP
+const resendVerificationOtp = async (email) => {
+  if (typeof email !== "string" || !email.trim()) {
+    createError("Email is required.", 400);
+  }
+
+  const user = await findUserByEmail(email.trim().toLowerCase());
+
+  // Don't disclose whether an account exists
+  if (!user || user.email_verified_at || user.status !== "active") {
+    return {
+      message: "If the account is eligible, a verification email will be sent.",
+    };
+  }
+
+  await sendVerificationOtp(user);
+
+  return {
+    message: "If the account is eligible, a verification email will be sent.",
+  };
+};
+
+// 5. Forgot password: request OTP
+const forgotPassword = async (email) => {
+  if (typeof email !== "string" || !email.trim()) {
+    createError("Email is required.", 400);
+  }
+
+  const user = await findUserByEmail(email.trim().toLowerCase());
+
+  if (user && user.status === "active") {
+    await sendPasswordResetOtp(user);
+  }
+
+  // Same response whether account exists or not
+  return {
+    message:
+      "If an eligible account exists, a password reset OTP will be sent.",
+  };
+};
+
+// 6. Reset password using OTP
+const resetUserPassword = async (email, otp, newPassword) => {
+  if (
+    typeof email !== "string" ||
+    typeof otp !== "string" ||
+    !/^\d{6}$/.test(otp)
+  ) {
+    createError("Valid email and six-digit OTP are required.", 400);
+  }
+
+  validatePassword(newPassword);
+
+  const user = await findUserByEmail(email.trim().toLowerCase());
+
+  if (!user || user.status !== "active") {
+    createError("Invalid or expired OTP.", 400);
+  }
+
+  const passwordHash = await bcrypt.hash(newPassword, 12);
+
+  const result = await resetPassword(user, otp, passwordHash);
+
+  if (result.status !== "verified") {
+    createError("Invalid, expired or exhausted OTP.", 400);
+  }
+
+  return {
+    message: "Password reset successfully. Please log in again.",
+  };
+};
 
 module.exports = {
-    registerUser,
-    loginUser
+  registerUser,
+  loginUser,
+  verifyUserEmail,
+  resendVerificationOtp,
+  forgotPassword,
+  resetUserPassword,
 };

@@ -1,16 +1,22 @@
 
-const { registerUser , loginUser } = require('../services/auth.service');
+const {
+    registerUser,
+    loginUser,
+    verifyUserEmail,
+    resendVerificationOtp,
+    forgotPassword,
+    resetUserPassword
+} = require('../services/auth.service');
+
 
 const register = async (req, res, next) => {
     try {
-        const userData = req.body;
-
-        const user = await registerUser(userData);
+        const result = await registerUser(req.body);
 
         return res.status(201).json({
             success: true,
-            message: 'User registered successfully',
-            data: user
+            message: result.message,
+            data: result.user
         });
 
     } catch (error) {
@@ -18,16 +24,17 @@ const register = async (req, res, next) => {
     }
 };
 
-// Login
+
 const login = async (req, res, next) => {
     try {
-        const { email, password } = req.body;
-
-        const result = await loginUser(email, password);
+        const result = await loginUser(
+            req.body.email,
+            req.body.password
+        );
 
         return res.status(200).json({
             success: true,
-            message: 'Login successful',
+            message: 'Login successful.',
             data: result
         });
 
@@ -37,6 +44,78 @@ const login = async (req, res, next) => {
 };
 
 
+const verifyEmailController = async (req, res, next) => {
+    try {
+        const result = await verifyUserEmail(
+            req.body.email,
+            req.body.otp
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: result.message
+        });
+
+    } catch (error) {
+        next(error);
+    }
+};
+
+
+const resendVerification = async (req, res, next) => {
+    try {
+        const result = await resendVerificationOtp(req.body.email);
+
+        return res.status(200).json({
+            success: true,
+            message: result.message
+        });
+
+    } catch (error) {
+        next(error);
+    }
+};
+
+
+const forgotPasswordController = async (req, res, next) => {
+    try {
+        const result = await forgotPassword(req.body.email);
+
+        return res.status(200).json({
+            success: true,
+            message: result.message
+        });
+
+    } catch (error) {
+        next(error);
+    }
+};
+
+
+const resetPasswordController = async (req, res, next) => {
+    try {
+        const result = await resetUserPassword(
+            req.body.email,
+            req.body.otp,
+            req.body.newPassword
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: result.message
+        });
+
+    } catch (error) {
+        next(error);
+    }
+};
+
+
 module.exports = {
-    register , login
+    register,
+    login,
+    verifyEmailController,
+    resendVerification,
+    forgotPasswordController,
+    resetPasswordController
 };

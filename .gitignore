@@ -5,6 +5,7 @@
 node_modules/
 frontend/node_modules/
 backend/node_modules/
+backend/.env/
 
 # ==========================================
 # 2. ENVIRONMENT VARIABLES & SECRETS

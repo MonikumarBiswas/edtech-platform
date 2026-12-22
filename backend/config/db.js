@@ -1,33 +1,77 @@
+
 const mysql = require('mysql2/promise');
-const dotenv = require("dotenv");
+const dotenv = require('dotenv');
 
 dotenv.config();
 
-// Create MySQL connection pool
+// Validate required database environment variables
+const requiredEnv = [
+    'DATABASE_HOST',
+    'DATABASE_USER',
+    'DATABASE_NAME'
+];
+
+for (const key of requiredEnv) {
+    if (!process.env[key]) {
+        throw new Error(`Missing required environment variable: ${key}`);
+    }
+}
+
 const pool = mysql.createPool({
     host: process.env.DATABASE_HOST,
     user: process.env.DATABASE_USER,
-    password: process.env.DATABASE_PASSWORD,
+    password: process.env.DATABASE_PASSWORD || '',
     database: process.env.DATABASE_NAME,
-    port: process.env.DATABASE_PORT || 3306,
+    port: Number(process.env.DATABASE_PORT || 3306),
 
     waitForConnections: true,
-    connectionLimit: 10,
-    queueLimit: 0
+    connectionLimit: Number(process.env.DB_CONNECTION_LIMIT || 10),
+    maxIdle: Number(process.env.DB_MAX_IDLE || 10),
+    idleTimeout: 60000,
+    queueLimit: 50,
+
+    connectTimeout: 10000,
+
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 0,
+
+    charset: 'utf8mb4',
+
+    timezone: 'Z',
+
+    // Enable certificate verification when configured for
+    // a database server that requires TLS.
+    ssl: process.env.DB_SSL === 'true'
+        ? {
+            rejectUnauthorized: true
+        }
+        : undefined
 });
 
-// Test database connection
 const testConnection = async () => {
+    let connection;
+
     try {
-        const connection = await pool.getConnection();
+        connection = await pool.getConnection();
+
+        await connection.query('SELECT 1');
 
         console.log('MySQL Database Connected Successfully!');
-
-        connection.release();
     } catch (error) {
         console.error('Database Connection Failed:', error.message);
-        process.exit(1);
+        throw error;
+    } finally {
+        connection?.release();
     }
 };
 
-module.exports = { pool, testConnection };
+const closeDatabase = async () => {
+    await pool.end();
+    console.log('MySQL connection pool closed.');
+};
+
+module.exports = {
+    pool,
+    testConnection,
+    closeDatabase
+};
