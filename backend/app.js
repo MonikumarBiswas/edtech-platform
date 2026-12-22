@@ -7,6 +7,11 @@ const helmet = require('helmet');
 const userRoutes = require('./routes/user.routes');
 const authRoutes = require('./routes/auth.routes');
 
+
+
+const courseRoutes = require('./routes/course.routes');
+const { lessonMaterialRoutes, materialRoutes } = require('./routes/material.routes');
+
 const app = express();
 
 // Security middleware
@@ -43,6 +48,7 @@ app.use((req, res) => {
     });
 });
 
+
 // Centralized error handler
 app.use((err, req, res, next) => {
 
@@ -51,6 +57,12 @@ app.use((err, req, res, next) => {
         method: req.method,
         path: req.originalUrl
     });
+
+app.use('/api/auth', authRoutes);
+app.use('/api/courses', courseRoutes);
+app.use('/api/lessons', lessonMaterialRoutes);
+app.use('/api/materials', materialRoutes);
+
 
     if (res.headersSent) {
         return next(err);
