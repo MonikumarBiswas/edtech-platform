@@ -1,20 +1,26 @@
 
 const nodemailer = require('nodemailer');
 
-if (!process.env.EMAIL_USER || !process.env.EMAIL_APP_PASSWORD) {
-    throw new Error('Email SMTP credentials are not configured.');
-}
+const hasEmailCredentials =
+    Boolean(process.env.EMAIL_USER) && Boolean(process.env.EMAIL_APP_PASSWORD);
 
-const transporter = nodemailer.createTransport({
-    service: 'gmail',
-    auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_APP_PASSWORD
-    }
-});
+const transporter = hasEmailCredentials
+    ? nodemailer.createTransport({
+        service: 'gmail',
+        auth: {
+            user: process.env.EMAIL_USER,
+            pass: process.env.EMAIL_APP_PASSWORD
+        }
+    })
+    : null;
 
 // Send OTP email
 const sendOtpEmail = async ({ email, otp, purpose }) => {
+    if (!transporter) {
+        throw new Error(
+            'Email SMTP credentials are not configured. Set EMAIL_USER and EMAIL_APP_PASSWORD.'
+        );
+    }
 
     let subject;
     let heading;

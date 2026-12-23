@@ -44,9 +44,18 @@ const courseModel = require('./models/course.model');
 const courseService = require('./services/course.service');
 
 const makeToken = (payload, options = {}) =>
-    jwt.sign(payload, process.env.JWT_SECRET, {
-        expiresIn: options.expiresIn || '1h'
-    });
+    jwt.sign(
+        {
+            ...payload,
+            sub: payload.sub ?? String(payload.user_id),
+            token_version: payload.token_version ?? 1
+        },
+        process.env.JWT_SECRET,
+        {
+            expiresIn: options.expiresIn || '1h',
+            algorithm: 'HS256'
+        }
+    );
 
 const request = (server, method, path, { headers = {}, rawBody = null, json = null } = {}) =>
     new Promise((resolve, reject) => {
@@ -206,7 +215,8 @@ const runTests = async () => {
         await test('preserves existing GET / route', async () => {
             const res = await request(server, 'GET', '/');
             assert.equal(res.status, 200);
-            assert.equal(res.text, 'LMS Backend is running!');
+            assert.equal(res.body.success, true);
+            assert.equal(res.body.message, 'LMS Backend is running!');
         });
 
         // 2. Model layer check

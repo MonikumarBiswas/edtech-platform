@@ -11,6 +11,7 @@ const authRoutes = require('./routes/auth.routes');
 
 const courseRoutes = require('./routes/course.routes');
 const { lessonMaterialRoutes, materialRoutes } = require('./routes/material.routes');
+const { lessonVideoRoutes, videoRoutes } = require('./routes/video.routes');
 
 const app = express();
 
@@ -39,6 +40,11 @@ app.get('/', (req, res) => {
 // API routes
 app.use('/api/users', userRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/courses', courseRoutes);
+app.use('/api/lessons', lessonMaterialRoutes);
+app.use('/api/materials', materialRoutes);
+app.use('/api/lessons', lessonVideoRoutes);
+app.use('/api/videos', videoRoutes);
 
 // Handle unknown routes
 app.use((req, res) => {
@@ -48,20 +54,13 @@ app.use((req, res) => {
     });
 });
 
-
 // Centralized error handler
 app.use((err, req, res, next) => {
-
     console.error('Application Error:', {
         message: err.message,
         method: req.method,
         path: req.originalUrl
     });
-
-app.use('/api/auth', authRoutes);
-app.use('/api/courses', courseRoutes);
-app.use('/api/lessons', lessonMaterialRoutes);
-app.use('/api/materials', materialRoutes);
 
 
     if (res.headersSent) {

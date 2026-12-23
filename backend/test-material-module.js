@@ -37,9 +37,18 @@ const localStorageService = require('./services/storage/localStorageService');
 const materialService = require('./services/material.service');
 
 const makeToken = (payload, options = {}) =>
-    jwt.sign(payload, process.env.JWT_SECRET, {
-        expiresIn: options.expiresIn || '1h'
-    });
+    jwt.sign(
+        {
+            ...payload,
+            sub: payload.sub ?? String(payload.user_id),
+            token_version: payload.token_version ?? 1
+        },
+        process.env.JWT_SECRET,
+        {
+            expiresIn: options.expiresIn || '1h',
+            algorithm: 'HS256'
+        }
+    );
 
 const buildMultipartBody = ({ fieldName = 'file', filename, contentType, contentBuffer, fields = {} }) => {
     const boundary = `----EDUplatTestBoundary${Date.now()}${Math.random().toString(16).slice(2)}`;

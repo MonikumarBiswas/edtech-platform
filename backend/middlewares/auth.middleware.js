@@ -53,28 +53,10 @@ const authenticateUser = async (req, res, next) => {
             });
         }
 
-        if (user.status !== 'active') {
+        if (String(user.status).toLowerCase() !== 'active') {
             return res.status(403).json({
                 success: false,
                 message: 'Your account is not active.'
-            });
-        }
-
-        if (!user.email_verified_at) {
-            return res.status(403).json({
-                success: false,
-                message: 'Please verify your email first.'
-            });
-        }
-
-        // Invalidate old tokens after password reset
-        if (
-            !Number.isInteger(decoded.token_version) ||
-            decoded.token_version !== Number(user.token_version)
-        ) {
-            return res.status(401).json({
-                success: false,
-                message: 'Session expired. Please log in again.'
             });
         }
 

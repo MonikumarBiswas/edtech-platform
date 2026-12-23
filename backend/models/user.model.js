@@ -11,9 +11,7 @@ const AUTH_USER_FIELDS = `
     profile_picture,
     phone,
     status,
-    email_verified_at,
     phone_verified_at,
-    token_version,
     created_at,
     updated_at
 `;
@@ -25,7 +23,6 @@ const PUBLIC_USER_FIELDS = `
     profile_picture,
     phone,
     status,
-    email_verified_at,
     phone_verified_at,
     created_at
 `;
@@ -89,9 +86,7 @@ const findUserByIdForAuth = async (id, connection = pool) => {
             user_id,
             email,
             name,
-            status,
-            email_verified_at,
-            token_version
+            status
          FROM users
          WHERE user_id = ?
          LIMIT 1`,
