@@ -5,19 +5,32 @@ dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 const { pool } = require('../config/db');
 const {
+    COURSE_LEVELS,
     findCourseById,
     findCourseByIdForUpdate,
     findUserAuthContext,
     isActiveCourseInstructor,
+    insertCourse,
+    assignCourseInstructor,
+    createCourseIntroMedia,
     updateCourseById,
+    upsertCourseLevel,
+    upsertCourseCategory,
     createCourseAuditLog
 } = require('../models/course.model');
+const {
+    RELATIVE_MEDIA_DIR,
+    RELATIVE_MATERIALS_DIR,
+    CANONICAL_MATERIAL_MIME
+} = require('../middlewares/courseUpload.middleware');
 
 const UPDATABLE_FIELDS = [
     'course_name',
     'description',
     'syllabus',
     'duration',
+    'level',
+    'category',
     'price',
     'status'
 ];
@@ -34,6 +47,7 @@ const RESTRICTED_FIELDS_SET = new Set([
 ]);
 
 const ALLOWED_STATUSES = new Set(['DRAFT', 'PUBLISHED', 'ARCHIVED']);
+const LEVEL_LOOKUP = new Map(COURSE_LEVELS.map((lvl) => [lvl.toLowerCase(), lvl]));
 const MAX_BIGINT = 9223372036854775807n;
 const MAX_TEXT_BYTES = 65535;
 const MAX_COURSE_NAME_LENGTH = 255;
@@ -190,6 +204,34 @@ const validateAndBuildUpdatePayload = (body) => {
         );
     }
 
+    if (Object.prototype.hasOwnProperty.call(body, 'level')) {
+        if (typeof body.level !== 'string') {
+            throw createHttpError(
+                `level must be one of: ${COURSE_LEVELS.join(', ')}.`,
+                400
+            );
+        }
+        const canonicalLevel = LEVEL_LOOKUP.get(body.level.trim().toLowerCase());
+        if (!canonicalLevel) {
+            throw createHttpError(
+                `Invalid level. Allowed values: ${COURSE_LEVELS.join(', ')}.`,
+                400
+            );
+        }
+        updateData.level = canonicalLevel;
+    }
+
+    if (Object.prototype.hasOwnProperty.call(body, 'category')) {
+        if (typeof body.category !== 'string' || body.category.trim().length === 0) {
+            throw createHttpError('category must be a non-empty string.', 400);
+        }
+        const trimmedCat = body.category.trim();
+        if (trimmedCat.length > 100) {
+            throw createHttpError('category must not exceed 100 characters.', 400);
+        }
+        updateData.category = trimmedCat;
+    }
+
     if (Object.prototype.hasOwnProperty.call(body, 'price')) {
         updateData.price = validatePrice(body.price);
     }
@@ -300,7 +342,19 @@ const updateCourse = async (rawCourseId, payload, rawUserId, ipAddress = null) =
         }
 
         if (Object.keys(newValues).length > 0) {
-            await updateCourseById(courseId, newValues, connection);
+            const { level: nextLevel, category: nextCategory, ...courseFieldUpdates } = newValues;
+
+            if (Object.keys(courseFieldUpdates).length > 0) {
+                await updateCourseById(courseId, courseFieldUpdates, connection);
+            }
+
+            if (nextLevel !== undefined) {
+                await upsertCourseLevel(courseId, nextLevel, connection);
+            }
+
+            if (nextCategory !== undefined) {
+                await upsertCourseCategory(courseId, nextCategory, connection);
+            }
 
             await createCourseAuditLog(
                 {
@@ -327,9 +381,163 @@ const updateCourse = async (rawCourseId, payload, rawUserId, ipAddress = null) =
     }
 };
 
+const createCourse = async (payload = {}, files = {}, rawUserId, ipAddress = null) => {
+    const userId = parsePositiveBigInt(rawUserId, 'Invalid token payload.', 401);
+
+    const userContext = await findUserAuthContext(userId);
+    if (!userContext) {
+        throw createHttpError('User account not found.', 401);
+    }
+
+    if (String(userContext.status).toUpperCase() !== 'ACTIVE') {
+        throw createHttpError('Your account is not active.', 403);
+    }
+
+    const isTeacher = userContext.roles.includes('TEACHER');
+    if (!isTeacher) {
+        throw createHttpError('Forbidden. Only teachers can upload courses.', 403);
+    }
+
+    const rawName = payload.course_name;
+    if (typeof rawName !== 'string' || rawName.trim().length === 0) {
+        throw createHttpError('course_name is required.', 400);
+    }
+    const courseName = rawName.trim();
+    if (courseName.length > MAX_COURSE_NAME_LENGTH) {
+        throw createHttpError(`course_name must not exceed ${MAX_COURSE_NAME_LENGTH} characters.`, 400);
+    }
+
+    const rawLevel = typeof payload.level === 'string' ? payload.level.trim().toLowerCase() : '';
+    const canonicalLevel = LEVEL_LOOKUP.get(rawLevel);
+    if (!canonicalLevel) {
+        throw createHttpError(`Invalid level. Allowed values: ${COURSE_LEVELS.join(', ')}.`, 400);
+    }
+
+    const rawCategory = typeof payload.category === 'string' ? payload.category.trim() : '';
+    if (!rawCategory) {
+        throw createHttpError('category is required.', 400);
+    }
+    if (rawCategory.length > 100) {
+        throw createHttpError('category must not exceed 100 characters.', 400);
+    }
+
+    const description = payload.description ? validateNullableTextField('description', String(payload.description)) : null;
+    const syllabus = payload.syllabus ? validateNullableTextField('syllabus', String(payload.syllabus)) : null;
+    const duration = payload.duration ? validateNullableTextField('duration', String(payload.duration), MAX_DURATION_LENGTH) : null;
+    const price = payload.price !== undefined && payload.price !== '' ? validatePrice(payload.price) : '0.00';
+
+    const rawStatus = payload.status ? String(payload.status).trim().toUpperCase() : 'DRAFT';
+    if (!ALLOWED_STATUSES.has(rawStatus)) {
+        throw createHttpError(`Invalid status. Allowed values: ${[...ALLOWED_STATUSES].join(', ')}.`, 400);
+    }
+
+    const instructorId = Number(userId);
+
+    const thumbFile = files?.thumbnail?.[0] || null;
+    const videoFile = files?.video?.[0] || null;
+    const materialFiles = Array.isArray(files?.materials) ? files.materials : [];
+    const thumbnailUrl = thumbFile ? `/${RELATIVE_MEDIA_DIR}/${thumbFile.filename}` : null;
+    const videoUrl = videoFile ? `/${RELATIVE_MEDIA_DIR}/${videoFile.filename}` : null;
+
+    let customTitles = [];
+    if (Array.isArray(payload.material_titles)) {
+        customTitles = payload.material_titles;
+    } else if (typeof payload.material_titles === 'string' && payload.material_titles.trim()) {
+        try {
+            const parsed = JSON.parse(payload.material_titles);
+            if (Array.isArray(parsed)) customTitles = parsed;
+        } catch {
+            customTitles = [payload.material_titles];
+        }
+    }
+
+    const preparedMaterials = materialFiles.map((file, idx) => {
+        const ext = path.extname(file.originalname || '').toLowerCase();
+        const fallbackTitle = path.basename(String(file.originalname || 'material')).replace(/[\r\n\0\\/"']/g, '').trim();
+        const rawTitle = typeof customTitles[idx] === 'string' ? customTitles[idx].trim() : '';
+        return {
+            title: (rawTitle || fallbackTitle || 'material').slice(0, 255),
+            fileUrl: `${RELATIVE_MATERIALS_DIR}/${file.filename}`,
+            fileType: CANONICAL_MATERIAL_MIME[ext] || file.mimetype || 'application/octet-stream',
+            fileSize: file.size
+        };
+    });
+
+    const connection = await pool.getConnection();
+    try {
+        await connection.beginTransaction();
+
+        const courseId = await insertCourse(
+            {
+                course_name: courseName,
+                description,
+                syllabus,
+                duration,
+                price,
+                status: rawStatus
+            },
+            connection
+        );
+
+        await upsertCourseLevel(courseId, canonicalLevel, connection);
+        await upsertCourseCategory(courseId, rawCategory, connection);
+        await assignCourseInstructor(courseId, instructorId, connection);
+
+        const mediaResult = await createCourseIntroMedia(
+            {
+                courseId,
+                uploadedBy: Number(userId),
+                thumbnailUrl,
+                videoUrl,
+                videoFilename: videoFile?.filename || null,
+                materials: preparedMaterials
+            },
+            connection
+        );
+
+        await createCourseAuditLog(
+            {
+                userId,
+                courseId,
+                action: 'COURSE_CREATED',
+                oldValue: null,
+                newValue: {
+                    course_name: courseName,
+                    level: canonicalLevel,
+                    category: rawCategory,
+                    status: rawStatus,
+                    instructor_id: instructorId,
+                    has_thumbnail: Boolean(thumbnailUrl),
+                    has_video: Boolean(videoUrl),
+                    materials_count: mediaResult.materialsCount
+                },
+                ipAddress
+            },
+            connection
+        );
+
+        const created = await findCourseById(courseId, connection);
+        await connection.commit();
+
+        return {
+            ...created,
+            thumbnail_url: thumbnailUrl,
+            video_url: videoUrl,
+            materials_count: mediaResult.materialsCount
+        };
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
+};
+
 module.exports = {
     UPDATABLE_FIELDS,
     ALLOWED_STATUSES,
+    COURSE_LEVELS,
     validateAndBuildUpdatePayload,
+    createCourse,
     updateCourse
 };

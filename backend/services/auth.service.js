@@ -1,10 +1,12 @@
 const jwt = require("jsonwebtoken");
 const bcrypt = require("bcrypt");
 
+const { pool } = require("../config/db");
 const {
   createUser,
   findUserByEmail,
   findUserById,
+  assignDefaultRole,
 } = require("../models/user.model");
 
 const {
@@ -62,22 +64,38 @@ const registerUser = async (userData) => {
   const passwordHash = await bcrypt.hash(password, 12);
 
   let userId;
+  let assignedRole;
+  const connection = await pool.getConnection();
 
   try {
-    userId = await createUser({
-      name: name.trim(),
-      email: normalizedEmail,
-      password_hash: passwordHash,
-      phone: phone || null,
-      profile_picture: profile_picture || null,
-      status: "active",
-    });
+    await connection.beginTransaction();
+
+    userId = await createUser(
+      {
+        name: name.trim(),
+        email: normalizedEmail,
+        password_hash: passwordHash,
+        phone: phone || null,
+        profile_picture: profile_picture || null,
+        status: "active",
+      },
+      connection,
+    );
+
+    // First user ever becomes ADMIN; every subsequent public signup becomes STUDENT.
+    assignedRole = await assignDefaultRole(userId, connection);
+
+    await connection.commit();
   } catch (error) {
+    await connection.rollback();
+
     if (error.code === "ER_DUP_ENTRY") {
       createError("Email already registered.", 409);
     }
 
     throw error;
+  } finally {
+    connection.release();
   }
   const user = await findUserById(userId);
 
@@ -99,7 +117,7 @@ const registerUser = async (userData) => {
   }
 
   return {
-    user,
+    user: { ...user, roles: [assignedRole] },
     message: "Registration successful. Please verify your email.",
   };
 };

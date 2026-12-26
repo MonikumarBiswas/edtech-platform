@@ -53,9 +53,14 @@ const otpVerifyLimiter = createLimiter(
 
 // Register
 router.post('/register', registerLimiter, register);
+//teacher register 
+//router.post('/teacher-register', registerLimiter, register);
 
 // Login
 router.post('/login', loginLimiter, login);
+
+// teacher login 
+router.post('/teacher-login', loginLimiter, login);
 
 // Email verification
 router.post(

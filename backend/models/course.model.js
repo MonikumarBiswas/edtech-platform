@@ -5,8 +5,16 @@ dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 const { pool } = require('../config/db');
 
+const COURSE_LEVELS = [
+    'HSC',
+    'Honours 1st Year',
+    'Honours 2nd Year',
+    'Honours 3rd Year',
+    'Honours 4th Year'
+];
+
 const COURSE_COLUMNS =
-    'course_id, course_name, description, syllabus, duration, price, status, created_at, updated_at';
+    'c.course_id, c.course_name, c.description, c.syllabus, c.duration, cl.level, cc.category, c.price, c.status, c.created_at, c.updated_at';
 
 const ALLOWED_UPDATE_COLUMNS = new Set([
     'course_name',
@@ -20,8 +28,10 @@ const ALLOWED_UPDATE_COLUMNS = new Set([
 const findCourseById = async (courseId, executor = pool) => {
     const [rows] = await executor.execute(
         `SELECT ${COURSE_COLUMNS}
-         FROM courses
-         WHERE course_id = ?
+         FROM courses c
+         LEFT JOIN course_levels cl ON cl.course_id = c.course_id
+         LEFT JOIN course_categories cc ON cc.course_id = c.course_id
+         WHERE c.course_id = ?
          LIMIT 1`,
         [courseId]
     );
@@ -32,14 +42,34 @@ const findCourseById = async (courseId, executor = pool) => {
 const findCourseByIdForUpdate = async (courseId, connection) => {
     const [rows] = await connection.execute(
         `SELECT ${COURSE_COLUMNS}
-         FROM courses
-         WHERE course_id = ?
+         FROM courses c
+         LEFT JOIN course_levels cl ON cl.course_id = c.course_id
+         LEFT JOIN course_categories cc ON cc.course_id = c.course_id
+         WHERE c.course_id = ?
          LIMIT 1
          FOR UPDATE`,
         [courseId]
     );
 
     return rows[0] ?? null;
+};
+
+const upsertCourseLevel = async (courseId, level, executor = pool) => {
+    await executor.execute(
+        `INSERT INTO course_levels (course_id, level)
+         VALUES (?, ?)
+         ON DUPLICATE KEY UPDATE level = VALUES(level)`,
+        [courseId, level]
+    );
+};
+
+const upsertCourseCategory = async (courseId, category, executor = pool) => {
+    await executor.execute(
+        `INSERT INTO course_categories (course_id, category)
+         VALUES (?, ?)
+         ON DUPLICATE KEY UPDATE category = VALUES(category)`,
+        [courseId, category]
+    );
 };
 
 const findUserAuthContext = async (userId, executor = pool) => {
@@ -110,8 +140,91 @@ const updateCourseById = async (courseId, updateData, connection) => {
     return result.affectedRows;
 };
 
+const insertCourse = async (courseData, connection) => {
+    const [result] = await connection.execute(
+        `INSERT INTO courses (course_name, description, syllabus, duration, price, status)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [
+            courseData.course_name,
+            courseData.description ?? null,
+            courseData.syllabus ?? null,
+            courseData.duration ?? null,
+            courseData.price ?? '0.00',
+            courseData.status ?? 'DRAFT'
+        ]
+    );
+
+    return result.insertId;
+};
+
+const assignCourseInstructor = async (courseId, teacherId, connection) => {
+    await connection.execute(
+        `INSERT INTO course_instructors (course_id, teacher_id, assigned_at, removed_at)
+         VALUES (?, ?, UTC_TIMESTAMP(), NULL)
+         ON DUPLICATE KEY UPDATE removed_at = NULL, assigned_at = UTC_TIMESTAMP()`,
+        [courseId, teacherId]
+    );
+};
+
+const createCourseIntroMedia = async (
+    { courseId, uploadedBy, thumbnailUrl = null, videoUrl = null, videoFilename = null, materials = [] },
+    connection
+) => {
+    const hasMaterials = Array.isArray(materials) && materials.length > 0;
+    if (!thumbnailUrl && !videoUrl && !hasMaterials) {
+        return { videoAssetId: null, moduleId: null, lessonId: null, materialsCount: 0 };
+    }
+
+    let videoAssetId = null;
+    if (thumbnailUrl || videoUrl) {
+        const [assetRes] = await connection.execute(
+            `INSERT INTO video_assets
+             (uploaded_by, provider, provider_asset_id, playback_id, thumbnail_url, processing_status)
+             VALUES (?, ?, ?, ?, ?, ?)`,
+            [
+                uploadedBy,
+                'LOCAL',
+                videoFilename,
+                videoUrl,
+                thumbnailUrl,
+                'READY'
+            ]
+        );
+        videoAssetId = assetRes.insertId;
+    }
+
+    const [moduleRes] = await connection.execute(
+        `INSERT INTO modules (course_id, title, position)
+         VALUES (?, ?, 1)`,
+        [courseId, 'Course Introduction']
+    );
+    const moduleId = moduleRes.insertId;
+
+    const [lessonRes] = await connection.execute(
+        `INSERT INTO lessons (module_id, title, description, video_asset_id, duration_seconds, position, is_published)
+         VALUES (?, ?, ?, ?, 0, 1, 1)`,
+        [
+            moduleId,
+            'Course Overview & Materials',
+            'Course preview media and downloadable study materials.',
+            videoAssetId
+        ]
+    );
+    const lessonId = lessonRes.insertId;
+
+    for (const mat of materials) {
+        await connection.execute(
+            `INSERT INTO materials (lesson_id, title, file_url, file_type, file_size)
+             VALUES (?, ?, ?, ?, ?)`,
+            [lessonId, mat.title, mat.fileUrl, mat.fileType, mat.fileSize]
+        );
+    }
+
+    return { videoAssetId, moduleId, lessonId, materialsCount: materials.length };
+};
+
 const createCourseAuditLog = async (
-    { userId, courseId, oldValue, newValue, ipAddress },
+    { userId, courseId, action = 'COURSE_UPDATED', oldValue, newValue, ipAddress },
     connection
 ) => {
     const normalizedIp =
@@ -123,21 +236,27 @@ const createCourseAuditLog = async (
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [
             userId,
-            'COURSE_UPDATED',
+            action,
             'COURSE',
             String(courseId),
-            JSON.stringify(oldValue),
-            JSON.stringify(newValue),
+            oldValue === null ? null : JSON.stringify(oldValue),
+            newValue === null ? null : JSON.stringify(newValue),
             normalizedIp
         ]
     );
 };
 
 module.exports = {
+    COURSE_LEVELS,
     findCourseById,
     findCourseByIdForUpdate,
     findUserAuthContext,
     isActiveCourseInstructor,
+    insertCourse,
+    assignCourseInstructor,
+    createCourseIntroMedia,
     updateCourseById,
+    upsertCourseLevel,
+    upsertCourseCategory,
     createCourseAuditLog
 };
