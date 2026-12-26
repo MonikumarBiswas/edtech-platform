@@ -1,11 +1,14 @@
 
 require('dotenv').config();
 
+const path = require('node:path');
 const express = require('express');
 const helmet = require('helmet');
 
 const userRoutes = require('./routes/user.routes');
 const authRoutes = require('./routes/auth.routes');
+const publicRoutes = require('./routes/public.routes');
+const { dashboardRoutes, adminRoutes } = require('./routes/dashboard.routes');
 
 
 
@@ -16,7 +19,19 @@ const app = express();
 
 // Security middleware
 app.disable('x-powered-by');
-app.use(helmet());
+app.use(helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' }
+}));
+
+// Publicly serve uploaded course thumbnails & videos (materials remain strictly protected)
+app.use(
+    '/uploads/course-media',
+    express.static(path.resolve(__dirname, 'uploads/course-media'), {
+        dotfiles: 'deny',
+        index: false,
+        maxAge: '1d'
+    })
+);
 
 // Request parsing
 app.use(express.json({
@@ -37,8 +52,14 @@ app.get('/', (req, res) => {
 });
 
 // API routes
+app.use('/api/public', publicRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/courses', courseRoutes);
+app.use('/api/lessons', lessonMaterialRoutes);
+app.use('/api/materials', materialRoutes);
 
 // Handle unknown routes
 app.use((req, res) => {
@@ -57,12 +78,6 @@ app.use((err, req, res, next) => {
         method: req.method,
         path: req.originalUrl
     });
-
-app.use('/api/auth', authRoutes);
-app.use('/api/courses', courseRoutes);
-app.use('/api/lessons', lessonMaterialRoutes);
-app.use('/api/materials', materialRoutes);
-
 
     if (res.headersSent) {
         return next(err);

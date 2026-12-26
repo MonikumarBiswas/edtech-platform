@@ -166,6 +166,75 @@ const markEmailVerified = async (userId, connection = pool) => {
 };
 
 
+// 8. Check whether this is the very first user (for automatic ADMIN assignment)
+const countUsers = async (connection = pool) => {
+
+    const [rows] = await connection.execute(
+        `SELECT COUNT(*) AS total FROM users`
+    );
+
+    return Number(rows[0]?.total || 0);
+};
+
+// 9. Replace a user's roles atomically with a single role (STUDENT / TEACHER / ADMIN)
+const setUserRole = async (userId, roleId, connection = pool) => {
+
+    await connection.execute(
+        `DELETE FROM user_roles WHERE user_id = ?`,
+        [userId]
+    );
+
+    await connection.execute(
+        `INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)`,
+        [userId, roleId]
+    );
+};
+
+// 10. Resolve role_id by role_name, creating the role row if missing
+const ensureRoleId = async (roleName, connection = pool) => {
+
+    const normalizedRole = String(roleName).trim().toUpperCase();
+
+    const [existing] = await connection.execute(
+        `SELECT role_id FROM roles WHERE UPPER(role_name) = ? LIMIT 1`,
+        [normalizedRole]
+    );
+
+    if (existing.length > 0) {
+        return existing[0].role_id;
+    }
+
+    await connection.execute(
+        `INSERT IGNORE INTO roles (role_name) VALUES (?)`,
+        [normalizedRole]
+    );
+
+    const [created] = await connection.execute(
+        `SELECT role_id FROM roles WHERE UPPER(role_name) = ? LIMIT 1`,
+        [normalizedRole]
+    );
+
+    if (!created[0]) {
+        throw new Error(`Failed to resolve role: ${normalizedRole}`);
+    }
+
+    return created[0].role_id;
+};
+
+// 11. Automatically assign ADMIN to the first user ever, otherwise STUDENT
+ const assignDefaultRole = async (userId, connection = pool) => {
+
+     const totalUsers = await countUsers(connection);
+     const defaultRole = totalUsers === 1 ? 'ADMIN' : 'STUDENT';
+     const roleId = await ensureRoleId(defaultRole, connection);
+
+     await setUserRole(userId, roleId, connection);
+
+     return defaultRole;
+     
+    };
+
+
 module.exports = {
     createUser,
     findUserByEmail,
@@ -174,5 +243,9 @@ module.exports = {
     updateUserProfile,
     updateVerifiedPhone,
     updatePassword,
-    markEmailVerified
+    markEmailVerified,
+    countUsers,
+    ensureRoleId,
+    setUserRole,
+    assignDefaultRole
 };
