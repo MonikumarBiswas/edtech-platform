@@ -8,7 +8,7 @@ import { useToast } from '../../context/ToastContext';
 import PublicHeader from '../../components/layout/PublicHeader';
 import PublicFooter from '../../components/layout/PublicFooter';
 import { Avatar, StatusBadge, formatBytes, formatDate, formatPrice } from '../../components/common/BotanicalUI';
-import { getCourseImage } from '../../data/botanicalData';
+import { getCourseThumbnail } from '../../data/botanicalData';
 
 const formatDurationSeconds = (seconds) => {
     const s = Number(seconds || 0);
@@ -88,7 +88,7 @@ const CourseDetailsPage = () => {
                         {/* Hero Banner */}
                         <section className="relative bg-forest text-cream overflow-hidden">
                             <img
-                                src={course.thumbnail_url || getCourseImage(course.course_id)}
+                                src={getCourseThumbnail(course)}
                                 alt={course.course_name}
                                 className="absolute inset-0 w-full h-full object-cover opacity-30"
                             />

@@ -1,15 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { BookOpen, CheckCircle2, Clock, Edit3, LayoutDashboard, RefreshCw, Search, Upload, User } from 'lucide-react';
+import { BookOpen, CheckCircle2, Clock, Edit3, FolderOpen, Layers, LayoutDashboard, PlayCircle, RefreshCw, Search, Upload, User } from 'lucide-react';
 import { teacherApi } from '../../api/teacherApi';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import DashboardLayout from '../../components/layout/DashboardLayout';
+import CourseContentManager from '../../components/course/CourseContentManager';
 import CourseEditModal from '../../components/course/CourseEditModal';
 import CourseUploadForm from '../../components/course/CourseUploadForm';
 import SettingsPage from './SettingsPage';
-import { COURSE_LEVELS } from '../../data/botanicalData';
-import { Avatar, EmptyState, Pagination, StatusBadge, formatDate, formatPrice, selectClass } from '../../components/common/BotanicalUI';
+import { COURSE_LEVELS, getCourseThumbnail } from '../../data/botanicalData';
+import { Avatar, EmptyState, Pagination, StatusBadge, formatPrice, selectClass } from '../../components/common/BotanicalUI';
 
 const TeacherDashboard = () => {
     const { dashboard, profile, refreshDashboard } = useAuth();
@@ -27,6 +28,8 @@ const TeacherDashboard = () => {
     const [page, setPage] = useState(1);
     const [loadingCourses, setLoadingCourses] = useState(false);
     const [editingCourse, setEditingCourse] = useState(null);
+    const [managingCourseId, setManagingCourseId] = useState(null);
+    const [contentRefreshKey, setContentRefreshKey] = useState(0);
 
     useEffect(() => {
         if (dashboard?.stats) setStats(dashboard.stats);
@@ -64,13 +67,13 @@ const TeacherDashboard = () => {
     const navItems = [
         { key: 'overview', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" /> },
         { key: 'courses', label: 'My Courses', icon: <BookOpen className="w-4 h-4" />, badge: stats?.total_courses ?? 0 },
-        { key: 'upload', label: 'Upload Course', icon: <Upload className="w-4 h-4" /> }
+        { key: 'upload', label: 'Create Course', icon: <Upload className="w-4 h-4" /> }
     ];
 
     const titles = {
         overview: 'Teacher Workspace',
-        courses: 'My Uploaded Courses',
-        upload: 'Upload Course & Materials',
+        courses: managingCourseId ? 'Manage Course Content' : 'My Courses',
+        upload: 'Create New Course',
         settings: 'Account Settings'
     };
 
@@ -171,49 +174,87 @@ const TeacherDashboard = () => {
                     }
                 />
             ) : (
-                <div className="p-6 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                    {coursesData.items.map((course) => (
-                        <article
-                            key={course.course_id}
-                            className="bg-cream/40 hover:bg-white border border-sage/50 hover:border-leaf rounded-2xl p-5 flex flex-col gap-3 shadow-sm hover:shadow-organic transition-all"
-                        >
-                            <div className="flex items-start justify-between gap-2">
-                                <div className="min-w-0">
-                                    <span className="text-[11px] font-semibold text-earth uppercase tracking-wider tabular">
-                                        Course #{course.course_id}{course.category ? ` · ${course.category}` : ''}{course.level ? ` · ${course.level}` : ''}
-                                    </span>
-                                    <h4 className="font-display text-lg font-semibold text-forest mt-0.5 leading-snug line-clamp-2">
+                <div className="p-6 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                    {coursesData.items.map((course) => {
+                        const moduleCount = course.module_count ?? course.modules_count ?? 0;
+                        const lessonCount = course.lesson_count ?? course.lessons_count ?? 0;
+                        return (
+                            <article
+                                key={course.course_id}
+                                className="group bg-white border border-sage/50 hover:border-leaf/70 rounded-2xl overflow-hidden flex flex-col shadow-sm hover:shadow-organic transition-all duration-200"
+                            >
+                                <div className="relative h-44 w-full overflow-hidden bg-mint/40">
+                                    <img
+                                        src={getCourseThumbnail(course)}
+                                        alt={course.course_name}
+                                        className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                                    />
+                                    <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
+                                    <div className="absolute top-3 right-3">
+                                        <StatusBadge status={course.status} />
+                                    </div>
+                                    <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-white">
+                                        <span className="text-[11px] font-semibold uppercase tracking-wider bg-black/40 backdrop-blur-sm px-2.5 py-0.5 rounded-full">
+                                            {course.category || 'Course'}{course.level ? ` · ${course.level}` : ''}
+                                        </span>
+                                        <span className="text-sm font-bold tabular bg-forest/85 backdrop-blur-sm px-2.5 py-0.5 rounded-full">
+                                            {formatPrice(course.price)}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div className="p-5 flex-1 flex flex-col gap-3">
+                                    <h4 className="font-display text-lg font-semibold text-forest leading-snug line-clamp-2">
                                         {course.course_name}
                                     </h4>
+
+                                    <p className="text-xs sm:text-sm text-charcoal/70 line-clamp-2 min-h-[2.5rem]">
+                                        {course.description || 'No description provided yet.'}
+                                    </p>
+
+                                    <div className="grid grid-cols-3 gap-2 pt-3 border-t border-sage/35 text-xs text-charcoal/65">
+                                        <span className="inline-flex items-center gap-1.5">
+                                            <Layers className="w-3.5 h-3.5 text-botanical shrink-0" />
+                                            <span className="tabular font-medium text-forest">{moduleCount}</span>
+                                            <span>{moduleCount === 1 ? 'Module' : 'Modules'}</span>
+                                        </span>
+                                        <span className="inline-flex items-center gap-1.5">
+                                            <PlayCircle className="w-3.5 h-3.5 text-botanical shrink-0" />
+                                            <span className="tabular font-medium text-forest">{lessonCount}</span>
+                                            <span>{lessonCount === 1 ? 'Lesson' : 'Lessons'}</span>
+                                        </span>
+                                        <span className="inline-flex items-center gap-1.5 justify-end">
+                                            <Clock className="w-3.5 h-3.5 text-leaf shrink-0" />
+                                            <span className="truncate">{course.duration || 'Self-paced'}</span>
+                                        </span>
+                                    </div>
+
+                                    <div className="flex items-center gap-2 pt-2 mt-auto">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setManagingCourseId(course.course_id);
+                                                setActiveNav('courses');
+                                            }}
+                                            className="flex-1 h-9 px-3.5 rounded-xl bg-forest hover:bg-botanical text-cream text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition"
+                                        >
+                                            <FolderOpen className="w-3.5 h-3.5" />
+                                            Manage Course
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setEditingCourse(course)}
+                                            className="h-9 px-3 rounded-xl border border-sage/75 bg-white hover:bg-mint text-forest text-xs font-semibold inline-flex items-center gap-1.5 transition"
+                                            title="Edit Course Details"
+                                        >
+                                            <Edit3 className="w-3.5 h-3.5" />
+                                            Edit
+                                        </button>
+                                    </div>
                                 </div>
-                                <StatusBadge status={course.status} />
-                            </div>
-
-                            <p className="text-xs sm:text-sm text-charcoal/70 line-clamp-2 min-h-[2.5rem]">
-                                {course.description || 'No description provided yet.'}
-                            </p>
-
-                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-charcoal/60 pt-3 border-t border-sage/35">
-                                <span className="inline-flex items-center gap-1">
-                                    <Clock className="w-3.5 h-3.5 text-leaf" />
-                                    {course.duration || 'Self-paced'}
-                                </span>
-                                <span className="font-semibold text-forest tabular">{formatPrice(course.price)}</span>
-                                <span className="ml-auto">Assigned {formatDate(course.assigned_at)}</span>
-                            </div>
-
-                            <div className="flex justify-end pt-1">
-                                <button
-                                    type="button"
-                                    onClick={() => setEditingCourse(course)}
-                                    className="h-8 px-3 rounded-lg border border-sage/75 bg-white hover:bg-mint text-forest text-xs font-semibold inline-flex items-center gap-1.5 transition"
-                                >
-                                    <Edit3 className="w-3.5 h-3.5" />
-                                    Edit Details
-                                </button>
-                            </div>
-                        </article>
-                    ))}
+                            </article>
+                        );
+                    })}
                 </div>
             )}
 
@@ -232,7 +273,10 @@ const TeacherDashboard = () => {
             title={titles[activeNav]}
             navItems={navItems}
             activeNav={activeNav}
-            onSelectNav={setActiveNav}
+            onSelectNav={(nextKey) => {
+                setManagingCourseId(null);
+                setActiveNav(nextKey);
+            }}
             headerActions={
                 <button
                     type="button"
@@ -247,13 +291,23 @@ const TeacherDashboard = () => {
             {activeNav === 'settings' && <SettingsPage />}
             {activeNav === 'upload' && (
                 <CourseUploadForm
-                    onCreated={async () => {
+                    onCreated={async (createdCourse) => {
                         await loadCourses({ nextPage: 1 });
+                        setManagingCourseId(createdCourse?.course_id || null);
                         setActiveNav('courses');
                     }}
                 />
             )}
-            {activeNav === 'courses' && renderCoursesSection()}
+            {activeNav === 'courses' && (
+                managingCourseId ? (
+                    <CourseContentManager
+                        key={`${managingCourseId}-${contentRefreshKey}`}
+                        courseId={managingCourseId}
+                        onBack={() => setManagingCourseId(null)}
+                        onEditCourse={(c) => setEditingCourse(c)}
+                    />
+                ) : renderCoursesSection()
+            )}
 
             {activeNav === 'overview' && (
                 <div className="space-y-6">
@@ -320,7 +374,10 @@ const TeacherDashboard = () => {
                 open={Boolean(editingCourse)}
                 course={editingCourse}
                 onClose={() => setEditingCourse(null)}
-                onSaved={() => loadCourses()}
+                onSaved={() => {
+                    loadCourses();
+                    setContentRefreshKey((k) => k + 1);
+                }}
             />
         </DashboardLayout>
     );

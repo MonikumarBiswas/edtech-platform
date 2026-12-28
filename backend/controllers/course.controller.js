@@ -1,5 +1,20 @@
 const courseService = require('../services/course.service');
-const { cleanupUploadedFiles } = require('../middlewares/courseUpload.middleware');
+
+const handleError = (res, error, contextLabel) => {
+    if (error.statusCode && error.statusCode >= 400 && error.statusCode < 500) {
+        return res.status(error.statusCode).json({
+            success: false,
+            message: error.message
+        });
+    }
+
+    console.error(`${contextLabel}:`, error.message);
+
+    return res.status(500).json({
+        success: false,
+        message: 'Internal server error.'
+    });
+};
 
 const handleMissingCourseId = (req, res) => {
     return res.status(400).json({
@@ -12,7 +27,6 @@ const createCourse = async (req, res) => {
     try {
         const course = await courseService.createCourse(
             req.body,
-            req.files,
             req.user?.user_id,
             req.ip
         );
@@ -23,21 +37,24 @@ const createCourse = async (req, res) => {
             data: course
         });
     } catch (error) {
-        cleanupUploadedFiles(req.files);
+        return handleError(res, error, 'Create course error');
+    }
+};
 
-        if (error.statusCode && error.statusCode >= 400 && error.statusCode < 500) {
-            return res.status(error.statusCode).json({
-                success: false,
-                message: error.message
-            });
-        }
+const getCourseById = async (req, res) => {
+    try {
+        const course = await courseService.getCourseDetailsForUser(
+            req.params.courseId,
+            req.user?.user_id
+        );
 
-        console.error('Create course error:', error.message);
-
-        return res.status(500).json({
-            success: false,
-            message: 'Internal server error.'
+        return res.status(200).json({
+            success: true,
+            message: 'Course retrieved successfully.',
+            data: course
         });
+    } catch (error) {
+        return handleError(res, error, 'Get course error');
     }
 };
 
@@ -56,24 +73,13 @@ const updateCourse = async (req, res) => {
             data: updatedCourse
         });
     } catch (error) {
-        if (error.statusCode && error.statusCode >= 400 && error.statusCode < 500) {
-            return res.status(error.statusCode).json({
-                success: false,
-                message: error.message
-            });
-        }
-
-        console.error('Update course error:', error.message);
-
-        return res.status(500).json({
-            success: false,
-            message: 'Internal server error.'
-        });
+        return handleError(res, error, 'Update course error');
     }
 };
 
 module.exports = {
     handleMissingCourseId,
     createCourse,
+    getCourseById,
     updateCourse
 };

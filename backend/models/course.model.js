@@ -166,61 +166,118 @@ const assignCourseInstructor = async (courseId, teacherId, connection) => {
     );
 };
 
-const createCourseIntroMedia = async (
-    { courseId, uploadedBy, thumbnailUrl = null, videoUrl = null, videoFilename = null, materials = [] },
-    connection
-) => {
-    const hasMaterials = Array.isArray(materials) && materials.length > 0;
-    if (!thumbnailUrl && !videoUrl && !hasMaterials) {
-        return { videoAssetId: null, moduleId: null, lessonId: null, materialsCount: 0 };
+const getCourseHierarchy = async (courseId, { includeUnpublished = true } = {}, executor = pool) => {
+    const course = await findCourseById(courseId, executor);
+    if (!course) {
+        return null;
     }
 
-    let videoAssetId = null;
-    if (thumbnailUrl || videoUrl) {
-        const [assetRes] = await connection.execute(
-            `INSERT INTO video_assets
-             (uploaded_by, provider, provider_asset_id, playback_id, thumbnail_url, processing_status)
-             VALUES (?, ?, ?, ?, ?, ?)`,
-            [
-                uploadedBy,
-                'LOCAL',
-                videoFilename,
-                videoUrl,
-                thumbnailUrl,
-                'READY'
-            ]
-        );
-        videoAssetId = assetRes.insertId;
-    }
-
-    const [moduleRes] = await connection.execute(
-        `INSERT INTO modules (course_id, title, position)
-         VALUES (?, ?, 1)`,
-        [courseId, 'Course Introduction']
+    const [moduleRows] = await executor.execute(
+        `SELECT module_id, course_id, title, position, created_at
+         FROM modules
+         WHERE course_id = ?
+         ORDER BY position ASC, module_id ASC`,
+        [courseId]
     );
-    const moduleId = moduleRes.insertId;
 
-    const [lessonRes] = await connection.execute(
-        `INSERT INTO lessons (module_id, title, description, video_asset_id, duration_seconds, position, is_published)
-         VALUES (?, ?, ?, ?, 0, 1, 1)`,
-        [
-            moduleId,
-            'Course Overview & Materials',
-            'Course preview media and downloadable study materials.',
-            videoAssetId
-        ]
+    const lessonFilter = includeUnpublished ? '' : 'AND l.is_published = 1';
+    const [lessonRows] = await executor.execute(
+        `SELECT
+            l.lesson_id,
+            l.module_id,
+            l.title,
+            l.description,
+            l.video_asset_id,
+            l.duration_seconds,
+            l.position,
+            l.is_published,
+            va.provider AS video_provider,
+            va.provider_asset_id AS video_provider_asset_id,
+            va.playback_id AS video_playback_id,
+            va.thumbnail_url AS video_thumbnail_url,
+            va.processing_status AS video_processing_status,
+            va.created_at AS video_created_at
+         FROM lessons l
+         INNER JOIN modules m ON m.module_id = l.module_id
+         LEFT JOIN video_assets va ON va.video_asset_id = l.video_asset_id
+         WHERE m.course_id = ?
+           ${lessonFilter}
+         ORDER BY l.position ASC, l.lesson_id ASC`,
+        [courseId]
     );
-    const lessonId = lessonRes.insertId;
 
-    for (const mat of materials) {
-        await connection.execute(
-            `INSERT INTO materials (lesson_id, title, file_url, file_type, file_size)
-             VALUES (?, ?, ?, ?, ?)`,
-            [lessonId, mat.title, mat.fileUrl, mat.fileType, mat.fileSize]
+    const lessonIds = lessonRows.map((row) => row.lesson_id);
+    const materialsByLesson = new Map();
+
+    if (lessonIds.length > 0) {
+        const placeholders = lessonIds.map(() => '?').join(',');
+        const [materialRows] = await executor.query(
+            `SELECT material_id, lesson_id, title, file_url, file_type, file_size, uploaded_at
+             FROM materials
+             WHERE lesson_id IN (${placeholders})
+             ORDER BY uploaded_at DESC, material_id DESC`,
+            lessonIds
         );
+
+        for (const mat of materialRows) {
+            if (!materialsByLesson.has(mat.lesson_id)) {
+                materialsByLesson.set(mat.lesson_id, []);
+            }
+            materialsByLesson.get(mat.lesson_id).push({
+                material_id: mat.material_id,
+                lesson_id: mat.lesson_id,
+                title: mat.title,
+                file_url: mat.file_url,
+                file_type: mat.file_type,
+                file_size: Number(mat.file_size || 0),
+                uploaded_at: mat.uploaded_at,
+                download_url: `/api/materials/${mat.material_id}/download`
+            });
+        }
     }
 
-    return { videoAssetId, moduleId, lessonId, materialsCount: materials.length };
+    const lessonsByModule = new Map();
+    for (const row of lessonRows) {
+        if (!lessonsByModule.has(row.module_id)) {
+            lessonsByModule.set(row.module_id, []);
+        }
+        lessonsByModule.get(row.module_id).push({
+            lesson_id: row.lesson_id,
+            module_id: row.module_id,
+            title: row.title,
+            description: row.description,
+            video_asset_id: row.video_asset_id,
+            duration_seconds: Number(row.duration_seconds || 0),
+            position: row.position,
+            is_published: Boolean(row.is_published),
+            video: row.video_asset_id
+                ? {
+                      video_asset_id: row.video_asset_id,
+                      provider: row.video_provider,
+                      playback_id: row.video_playback_id,
+                      thumbnail_url: row.video_thumbnail_url,
+                      processing_status: row.video_processing_status,
+                      playback_url: `/api/videos/${row.video_asset_id}/stream`,
+                      created_at: row.video_created_at
+                  }
+                : null,
+            materials: materialsByLesson.get(row.lesson_id) || []
+        });
+    }
+
+    const modules = moduleRows.map((mod) => ({
+        module_id: mod.module_id,
+        course_id: mod.course_id,
+        title: mod.title,
+        position: mod.position,
+        created_at: mod.created_at,
+        lessons: lessonsByModule.get(mod.module_id) || []
+    }));
+
+    return {
+        ...course,
+        modules
+    };
 };
 
 const createCourseAuditLog = async (
@@ -254,7 +311,7 @@ module.exports = {
     isActiveCourseInstructor,
     insertCourse,
     assignCourseInstructor,
-    createCourseIntroMedia,
+    getCourseHierarchy,
     updateCourseById,
     upsertCourseLevel,
     upsertCourseCategory,

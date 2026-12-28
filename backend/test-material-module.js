@@ -38,6 +38,7 @@ const materialService = require('./services/material.service');
 
 const makeToken = (payload, options = {}) =>
     jwt.sign(payload, process.env.JWT_SECRET, {
+        algorithm: 'HS256',
         expiresIn: options.expiresIn || '1h'
     });
 
@@ -161,10 +162,10 @@ const runTests = async () => {
         }
     };
 
-    const createTestUser = async (tag, roleName, status = 'ACTIVE') => {
+    const createTestUser = async (tag, roleName, status = 'active') => {
         const email = `mat_test_${tag}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}@test.local`;
         const [result] = await pool.execute(
-            `INSERT INTO users (email, name, password_hash, status) VALUES (?, ?, ?, ?)`,
+            `INSERT INTO users (email, name, password_hash, status, email_verified_at, token_version) VALUES (?, ?, ?, ?, UTC_TIMESTAMP(), 0)`,
             [email, `Material Test ${tag}`, 'test_hash_not_for_login', status]
         );
         const userId = result.insertId;
@@ -180,7 +181,7 @@ const runTests = async () => {
         return {
             user_id: userId,
             email,
-            token: makeToken({ user_id: userId, email })
+            token: makeToken({ sub: String(userId), token_version: 0 })
         };
     };
 
