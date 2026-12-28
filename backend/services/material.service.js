@@ -262,7 +262,10 @@ const assertCanViewCourseMaterials = async ({ userId, roles }, context) => {
         const isPublishedLesson = Boolean(context.is_published);
 
         if (isPublishedCourse && isPublishedLesson) {
-            return;
+            const enrolled = await isStudentEnrolled(context.course_id, userId);
+            if (enrolled) {
+                return;
+            }
         }
     }
 
@@ -441,13 +444,48 @@ const deleteMaterial = async (rawMaterialId, rawUserId, storage = localStorageSe
     };
 };
 
+const updateMaterialMetadata = async (rawMaterialId, rawUserId, payload = {}) => {
+    const userCtx = await getActiveUserContext(rawUserId);
+    const materialId = parsePositiveBigInt(
+        rawMaterialId,
+        'Invalid material ID. Material ID must be a positive integer.',
+        400
+    );
+
+    const materialContext = await findMaterialWithContextById(materialId);
+    if (!materialContext) {
+        throw createHttpError('Material not found.', 404);
+    }
+
+    await assertCanManageCourseMaterials(userCtx, materialContext.course_id);
+
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+        throw createHttpError('Request body must be a valid JSON object.', 400);
+    }
+
+    const nextTitle = sanitizeTitle(payload.title, materialContext.title);
+
+    await pool.execute(
+        `UPDATE materials
+         SET title = ?
+         WHERE material_id = ?`,
+        [nextTitle, materialId]
+    );
+
+    const updated = await findMaterialById(materialId);
+    return formatMaterialResponse(updated);
+};
+
 module.exports = {
     CANONICAL_MIME_TYPES,
     validateFileContent,
+    sanitizeTitle,
+    formatMaterialResponse,
     authorizeMaterialUpload,
     uploadMaterial,
     getLessonMaterials,
     getMaterialById,
+    updateMaterialMetadata,
     downloadMaterial,
     deleteMaterial
 };

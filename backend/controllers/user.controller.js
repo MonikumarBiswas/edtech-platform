@@ -81,8 +81,42 @@ const changeUserPassword = async (req, res, next) => {
     }
 };
 
+const uploadProfilePicture = async (req, res, next) => {
+    try {
+        if (!req.file) {
+            return res.status(400).json({
+                success: false,
+                message: 'Please select an image file to upload.'
+            });
+        }
+        const existingUser = await getUserProfile(req.user.user_id).catch(() => null);
+        const previousUrl = existingUser?.profile_picture || '';
+
+        const relativeUrl = `/uploads/profile-pictures/${req.file.filename}`;
+        const updatedUser = await updateProfile(req.user.user_id, {
+            profile_picture: relativeUrl
+        });
+
+        if (previousUrl && previousUrl.startsWith('/uploads/profile-pictures/') && previousUrl !== relativeUrl) {
+            const fs = require('fs');
+            const path = require('path');
+            const { PROFILE_UPLOAD_DIR } = require('../middlewares/profileUpload.middleware');
+            const oldFile = path.join(PROFILE_UPLOAD_DIR, path.basename(previousUrl));
+            fs.promises.unlink(oldFile).catch(() => {});
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: 'Profile picture uploaded successfully.',
+            data: updatedUser
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
 module.exports = {
   checkEmail, getProfile ,
-   updateUserProfile, changeUserPassword
+   updateUserProfile, uploadProfilePicture, changeUserPassword
 };
 

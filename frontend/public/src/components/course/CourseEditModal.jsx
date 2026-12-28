@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { Image as ImageIcon, Upload, X } from 'lucide-react';
 import { courseApi } from '../../api/courseApi';
 import { useToast } from '../../context/ToastContext';
-import { COURSE_LEVELS } from '../../data/botanicalData';
+import { COURSE_LEVELS, clearCourseThumbnail, getCourseThumbnail, saveCourseThumbnail } from '../../data/botanicalData';
 import { Field, Modal, inputClass, selectClass, textareaClass } from '../common/BotanicalUI';
 
 const COURSE_STATUSES = ['DRAFT', 'PUBLISHED', 'ARCHIVED'];
@@ -20,6 +21,8 @@ const CourseEditModal = ({ open, course, onClose, onSaved }) => {
     });
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
+    const [thumbnailPreview, setThumbnailPreview] = useState('');
+    const [thumbnailDirty, setThumbnailDirty] = useState(false);
 
     useEffect(() => {
         if (course && open) {
@@ -33,9 +36,30 @@ const CourseEditModal = ({ open, course, onClose, onSaved }) => {
                 price: course.price !== null && course.price !== undefined ? String(Number(course.price).toFixed(2)) : '0.00',
                 status: String(course.status || 'DRAFT').toUpperCase()
             });
+            setThumbnailPreview(getCourseThumbnail(course));
+            setThumbnailDirty(false);
             setError('');
         }
     }, [course, open]);
+
+    const handleThumbnailChange = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (!file.type.startsWith('image/')) {
+            setError('Please select a valid image file (PNG, JPG, WebP).');
+            return;
+        }
+        if (file.size > 3 * 1024 * 1024) {
+            setError('Thumbnail image must be smaller than 3 MB.');
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+            setThumbnailPreview(String(reader.result || ''));
+            setThumbnailDirty(true);
+        };
+        reader.readAsDataURL(file);
+    };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -67,6 +91,13 @@ const CourseEditModal = ({ open, course, onClose, onSaved }) => {
         setSaving(true);
         try {
             const res = await courseApi.updateCourse(course.course_id, payload);
+            if (thumbnailDirty) {
+                if (thumbnailPreview) {
+                    saveCourseThumbnail(course.course_id, thumbnailPreview);
+                } else {
+                    clearCourseThumbnail(course.course_id);
+                }
+            }
             toast.success('Course updated successfully.');
             onSaved?.(res.data);
             onClose();
@@ -120,6 +151,43 @@ const CourseEditModal = ({ open, course, onClose, onSaved }) => {
                         maxLength={255}
                         required
                     />
+                </Field>
+
+                <Field label="Course Thumbnail" optional className="sm:col-span-2">
+                    <div className="flex items-center gap-3 p-3 rounded-xl border border-sage/50 bg-cream/30">
+                        <div className="w-24 h-14 rounded-lg overflow-hidden border border-sage/50 bg-mint/40 flex items-center justify-center shrink-0">
+                            {thumbnailPreview ? (
+                                <img src={thumbnailPreview} alt="Thumbnail" className="w-full h-full object-cover" />
+                            ) : (
+                                <ImageIcon className="w-5 h-5 text-charcoal/40" />
+                            )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <label className="h-8 px-3 rounded-lg bg-white border border-sage/80 hover:bg-mint text-forest text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition">
+                                <Upload className="w-3.5 h-3.5" />
+                                Change Thumbnail
+                                <input
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp"
+                                    className="hidden"
+                                    onChange={handleThumbnailChange}
+                                />
+                            </label>
+                            {thumbnailPreview && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setThumbnailPreview('');
+                                        setThumbnailDirty(true);
+                                    }}
+                                    className="h-8 px-2.5 rounded-lg border border-sage/70 bg-white hover:bg-cream text-charcoal/70 text-xs font-medium inline-flex items-center gap-1 transition"
+                                >
+                                    <X className="w-3.5 h-3.5" />
+                                    Use Default
+                                </button>
+                            )}
+                        </div>
+                    </div>
                 </Field>
 
                 <Field label="Category" optional className="sm:col-span-2">

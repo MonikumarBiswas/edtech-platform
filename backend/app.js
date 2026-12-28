@@ -9,11 +9,11 @@ const userRoutes = require('./routes/user.routes');
 const authRoutes = require('./routes/auth.routes');
 const publicRoutes = require('./routes/public.routes');
 const { dashboardRoutes, adminRoutes } = require('./routes/dashboard.routes');
-
-
-
+const teacherRoutes = require('./routes/teacher.routes');
 const courseRoutes = require('./routes/course.routes');
+const courseContentRoutes = require('./routes/courseContent.routes');
 const { lessonMaterialRoutes, materialRoutes } = require('./routes/material.routes');
+const { lessonVideoRoutes, videoStreamRoutes } = require('./routes/video.routes');
 
 const app = express();
 
@@ -27,6 +27,14 @@ app.use(helmet({
 app.use(
     '/uploads/course-media',
     express.static(path.resolve(__dirname, 'uploads/course-media'), {
+        dotfiles: 'deny',
+        index: false,
+        maxAge: '1d'
+    })
+);
+app.use(
+    '/uploads/profile-pictures',
+    express.static(path.resolve(__dirname, 'uploads/profile-pictures'), {
         dotfiles: 'deny',
         index: false,
         maxAge: '1d'
@@ -57,9 +65,13 @@ app.use('/api/users', userRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/teacher', teacherRoutes);
 app.use('/api/courses', courseRoutes);
+app.use('/api/courses', courseContentRoutes);
 app.use('/api/lessons', lessonMaterialRoutes);
+app.use('/api/lessons', lessonVideoRoutes);
 app.use('/api/materials', materialRoutes);
+app.use('/api/videos', videoStreamRoutes);
 
 // Handle unknown routes
 app.use((req, res) => {

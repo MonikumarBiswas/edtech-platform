@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Clock, User } from 'lucide-react';
-import { getCourseImage } from '../../data/botanicalData';
+import { getCourseThumbnail } from '../../data/botanicalData';
 import { formatPrice } from './BotanicalUI';
 
 const CourseCard = ({ course }) => {
@@ -13,7 +13,7 @@ const CourseCard = ({ course }) => {
         <article className="group h-full bg-white rounded-2xl border border-sage/50 overflow-hidden shadow-sm hover:shadow-organic hover:-translate-y-1 transition-all duration-300 flex flex-col">
             <div className="relative h-44 overflow-hidden bg-mint">
                 <img
-                    src={course.thumbnail_url || getCourseImage(course.course_id)}
+                    src={getCourseThumbnail(course)}
                     alt={course.course_name}
                     loading="lazy"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"

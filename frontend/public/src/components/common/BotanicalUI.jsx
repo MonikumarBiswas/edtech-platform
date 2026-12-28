@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Eye, EyeOff, X } from 'lucide-react';
+import { API_BASE_URL } from '../../api/apiClient';
 
 export const formatDate = (value) => {
     if (!value) return '—';
@@ -58,8 +59,25 @@ export const StatusBadge = ({ status }) => {
     );
 };
 
+export const resolveMediaUrl = (src) => {
+    if (!src) return '';
+    if (src.startsWith('http://') || src.startsWith('https://') || src.startsWith('data:') || src.startsWith('blob:')) {
+        return src;
+    }
+    if (src.startsWith('/')) {
+        return `${API_BASE_URL}${src}`;
+    }
+    return src;
+};
+
 export const Avatar = ({ name, src, size = 'md', className = '' }) => {
     const [error, setError] = useState(false);
+    const resolvedSrc = resolveMediaUrl(src);
+
+    useEffect(() => {
+        setError(false);
+    }, [resolvedSrc]);
+
     const sizes = {
         sm: 'w-8 h-8 text-xs',
         md: 'w-10 h-10 text-sm',
@@ -72,9 +90,9 @@ export const Avatar = ({ name, src, size = 'md', className = '' }) => {
             className={`${sizes[size] || sizes.md} rounded-full overflow-hidden shrink-0 inline-flex items-center justify-center font-semibold bg-gradient-to-br from-botanical to-leaf text-cream border-2 border-white shadow-sm ${className}`}
             title={name}
         >
-            {src && !error ? (
+            {resolvedSrc && !error ? (
                 <img
-                    src={src}
+                    src={resolvedSrc}
                     alt={name || 'Profile avatar'}
                     className="w-full h-full object-cover"
                     loading="lazy"

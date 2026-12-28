@@ -66,6 +66,38 @@ export const getCourseImage = (courseId) => {
     return COURSE_FALLBACK_IMAGES[idx];
 };
 
+const THUMBNAIL_STORAGE_PREFIX = 'edtech_course_thumb_';
+
+export const getCourseThumbnail = (course) => {
+    if (!course) return COURSE_FALLBACK_IMAGES[0];
+    if (course.thumbnail_url) return course.thumbnail_url;
+    try {
+        const stored = localStorage.getItem(`${THUMBNAIL_STORAGE_PREFIX}${course.course_id}`);
+        if (stored) return stored;
+    } catch {
+        // Ignore storage errors
+    }
+    return getCourseImage(course.course_id);
+};
+
+export const saveCourseThumbnail = (courseId, dataUrl) => {
+    if (!courseId || !dataUrl) return;
+    try {
+        localStorage.setItem(`${THUMBNAIL_STORAGE_PREFIX}${courseId}`, dataUrl);
+    } catch {
+        // Ignore storage quota errors
+    }
+};
+
+export const clearCourseThumbnail = (courseId) => {
+    if (!courseId) return;
+    try {
+        localStorage.removeItem(`${THUMBNAIL_STORAGE_PREFIX}${courseId}`);
+    } catch {
+        // Ignore storage errors
+    }
+};
+
 export const WHY_CHOOSE_ITEMS = [
     {
         title: 'Expert Biology Teachers',

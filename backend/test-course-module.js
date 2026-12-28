@@ -45,6 +45,7 @@ const courseService = require('./services/course.service');
 
 const makeToken = (payload, options = {}) =>
     jwt.sign(payload, process.env.JWT_SECRET, {
+        algorithm: 'HS256',
         expiresIn: options.expiresIn || '1h'
     });
 
@@ -120,11 +121,11 @@ const runTests = async () => {
         }
     };
 
-    const createTestUser = async (tag, roleName, status = 'ACTIVE') => {
+    const createTestUser = async (tag, roleName, status = 'active') => {
         const email = `course_test_${tag}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}@test.local`;
         const [result] = await pool.execute(
-            `INSERT INTO users (email, name, password_hash, status)
-             VALUES (?, ?, ?, ?)`,
+            `INSERT INTO users (email, name, password_hash, status, email_verified_at, token_version)
+             VALUES (?, ?, ?, ?, UTC_TIMESTAMP(), 0)`,
             [email, `Test ${tag}`, 'test_hash_not_for_login', status]
         );
         const userId = result.insertId;
@@ -140,7 +141,7 @@ const runTests = async () => {
         return {
             user_id: userId,
             email,
-            token: makeToken({ user_id: userId, email })
+            token: makeToken({ sub: String(userId), token_version: 0 })
         };
     };
 
@@ -206,7 +207,7 @@ const runTests = async () => {
         await test('preserves existing GET / route', async () => {
             const res = await request(server, 'GET', '/');
             assert.equal(res.status, 200);
-            assert.equal(res.text, 'LMS Backend is running!');
+            assert.deepEqual(res.body, { success: true, message: 'LMS Backend is running!' });
         });
 
         // 2. Model layer check
@@ -244,7 +245,7 @@ const runTests = async () => {
 
         await test('returns 401 when JWT token is expired', async () => {
             const expired = makeToken(
-                { user_id: users.ownerTeacher.user_id, email: users.ownerTeacher.email },
+                { sub: String(users.ownerTeacher.user_id), token_version: 0 },
                 { expiresIn: '-10s' }
             );
             const res = await request(server, 'PUT', `/api/courses/${testCourseId}`, {
@@ -256,7 +257,7 @@ const runTests = async () => {
         });
 
         await test('returns 401 when JWT user_id is invalid', async () => {
-            const badToken = makeToken({ user_id: 'invalid', email: 'bad@test.local' });
+            const badToken = makeToken({ sub: 'invalid', token_version: 0 });
             const res = await request(server, 'PUT', `/api/courses/${testCourseId}`, {
                 headers: { Authorization: `Bearer ${badToken}` },
                 json: { course_name: 'Bad Payload' }
@@ -266,7 +267,7 @@ const runTests = async () => {
         });
 
         await test('returns 401 when authenticated user does not exist', async () => {
-            const ghostToken = makeToken({ user_id: 999999999, email: 'ghost@test.local' });
+            const ghostToken = makeToken({ sub: '999999999', token_version: 0 });
             const res = await request(server, 'PUT', `/api/courses/${testCourseId}`, {
                 headers: { Authorization: `Bearer ${ghostToken}` },
                 json: { course_name: 'Ghost User' }
