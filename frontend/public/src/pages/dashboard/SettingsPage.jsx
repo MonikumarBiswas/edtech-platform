@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Lock, User } from 'lucide-react';
+import { Lock, Upload, User } from 'lucide-react';
 import { userApi } from '../../api/userApi';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -11,8 +11,49 @@ const SettingsPage = () => {
 
     const [name, setName] = useState('');
     const [profilePicture, setProfilePicture] = useState('');
+    const [avatarFile, setAvatarFile] = useState(null);
+    const [avatarPreview, setAvatarPreview] = useState('');
+    const [uploadingAvatar, setUploadingAvatar] = useState(false);
     const [savingProfile, setSavingProfile] = useState(false);
     const [profileError, setProfileError] = useState('');
+
+    const handleAvatarSelect = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        setProfileError('');
+        const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+        if (!allowed.includes(file.type)) {
+            setProfileError('Invalid image format. Please select a JPG, JPEG, PNG, or WebP file.');
+            return;
+        }
+        if (file.size > 3 * 1024 * 1024) {
+            setProfileError('Profile picture must be smaller than 3 MB.');
+            return;
+        }
+        setAvatarFile(file);
+        const reader = new FileReader();
+        reader.onload = () => setAvatarPreview(String(reader.result || ''));
+        reader.readAsDataURL(file);
+    };
+
+    const handleAvatarUpload = async () => {
+        if (!avatarFile) return;
+        setProfileError('');
+        setUploadingAvatar(true);
+        try {
+            const res = await userApi.uploadProfilePicture(avatarFile);
+            const newUrl = res?.data?.profile_picture || '';
+            setProfilePicture(newUrl);
+            setAvatarFile(null);
+            setAvatarPreview('');
+            await refreshDashboard();
+            toast.success('Profile picture uploaded successfully.');
+        } catch (err) {
+            setProfileError(err.message);
+        } finally {
+            setUploadingAvatar(false);
+        }
+    };
 
     const [oldPassword, setOldPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
@@ -77,7 +118,7 @@ const SettingsPage = () => {
     return (
         <div className="space-y-6">
             <div className="bg-white border border-sage/50 rounded-2xl p-6 shadow-sm flex items-center gap-4">
-                <Avatar name={profile?.name} src={profilePicture || profile?.profile_picture} size="lg" />
+                <Avatar name={profile?.name} src={avatarPreview || profilePicture || profile?.profile_picture} size="lg" />
                 <div className="min-w-0">
                     <h2 className="font-display text-xl font-semibold text-forest truncate">{profile?.name}</h2>
                     <p className="text-sm text-charcoal/65 truncate">{profile?.email}</p>
@@ -105,6 +146,36 @@ const SettingsPage = () => {
                         )}
                         <Field label="Full name">
                             <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required />
+                        </Field>
+                        <Field label="Upload Profile Picture" optional hint="JPG, JPEG, PNG, or WebP (max 3 MB)">
+                            <div className="flex flex-wrap items-center gap-3 p-3 rounded-xl border border-dashed border-sage/80 bg-cream/30">
+                                <label className="h-9 px-3.5 rounded-xl bg-white border border-sage/80 hover:bg-mint text-forest text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition">
+                                    <Upload className="w-3.5 h-3.5" />
+                                    {avatarFile ? 'Change File' : 'Choose Image'}
+                                    <input
+                                        type="file"
+                                        accept="image/jpeg,image/jpg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+                                        className="hidden"
+                                        onChange={handleAvatarSelect}
+                                    />
+                                </label>
+                                {avatarFile && (
+                                    <button
+                                        type="button"
+                                        onClick={handleAvatarUpload}
+                                        disabled={uploadingAvatar}
+                                        className="h-9 px-4 rounded-xl bg-forest hover:bg-botanical text-cream text-xs font-semibold inline-flex items-center gap-1.5 transition disabled:opacity-50"
+                                    >
+                                        {uploadingAvatar && <span className="spinner spinner-sm" />}
+                                        {uploadingAvatar ? 'Uploading...' : 'Upload Picture'}
+                                    </button>
+                                )}
+                                {avatarFile && (
+                                    <span className="text-xs text-charcoal/70 truncate max-w-[180px]">
+                                        {avatarFile.name}
+                                    </span>
+                                )}
+                            </div>
                         </Field>
                         <Field label="Profile picture URL" optional>
                             <input

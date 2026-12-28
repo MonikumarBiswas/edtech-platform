@@ -303,6 +303,14 @@ const createCourseAuditLog = async (
     );
 };
 
+const deleteCourseById = async (courseId, executor = pool) => {
+    const [result] = await executor.query(
+        'DELETE FROM courses WHERE course_id = ?',
+        [courseId]
+    );
+    return result.affectedRows;
+};
+
 module.exports = {
     COURSE_LEVELS,
     findCourseById,
@@ -313,6 +321,7 @@ module.exports = {
     assignCourseInstructor,
     getCourseHierarchy,
     updateCourseById,
+    deleteCourseById,
     upsertCourseLevel,
     upsertCourseCategory,
     createCourseAuditLog

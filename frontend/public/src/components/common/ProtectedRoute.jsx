@@ -16,7 +16,10 @@ const ProtectedRoute = ({ allowedRoles = [], children }) => {
     }
 
     if (!isAuthenticated) {
-        return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+        const message = location.pathname.startsWith('/courses/')
+            ? 'Please log in first to view course details.'
+            : undefined;
+        return <Navigate to="/login" state={{ from: location.pathname + (location.search || ''), message }} replace />;
     }
 
     if (allowedRoles.length > 0 && !allowedRoles.includes(role)) {

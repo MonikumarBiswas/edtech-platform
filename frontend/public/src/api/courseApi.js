@@ -34,6 +34,7 @@ export const courseApi = {
     createCourse: (payload) => apiClient.post('/api/courses', payload),
     getCourseDetails: (courseId) => apiClient.get(`/api/courses/${courseId}`),
     updateCourse: (courseId, payload) => apiClient.put(`/api/courses/${courseId}`, payload),
+    deleteCourse: (courseId) => apiClient.delete(`/api/courses/${courseId}`),
 
     // Module CRUD
     getModules: (courseId) => apiClient.get(`/api/courses/${courseId}/modules`),

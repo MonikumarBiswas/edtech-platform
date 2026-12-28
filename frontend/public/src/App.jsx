@@ -28,7 +28,14 @@ function App() {
                             {/* Public Website */}
                             <Route path="/" element={<HomePage />} />
                             <Route path="/courses" element={<BrowseCoursesPage />} />
-                            <Route path="/courses/:courseId" element={<CourseDetailsPage />} />
+                            <Route
+                                path="/courses/:courseId"
+                                element={(
+                                    <ProtectedRoute>
+                                        <CourseDetailsPage />
+                                    </ProtectedRoute>
+                                )}
+                            />
                             <Route path="/teachers" element={<TeachersPage />} />
                             <Route path="/about" element={<AboutPage />} />
                             <Route path="/contact" element={<ContactPage />} />

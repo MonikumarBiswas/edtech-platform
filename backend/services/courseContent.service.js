@@ -432,7 +432,10 @@ const updateModuleLesson = async (rawCourseId, rawModuleId, rawLessonId, rawUser
         updates.description = validateOptionalDescription(payload.description);
     }
     if (Object.prototype.hasOwnProperty.call(payload, 'duration_seconds')) {
-        updates.duration_seconds = parseNonNegativeInt(payload.duration_seconds, 'duration_seconds', { min: 0 });
+        updates.duration_seconds =
+            payload.duration_seconds === undefined || payload.duration_seconds === null || payload.duration_seconds === ''
+                ? 0
+                : parseNonNegativeInt(payload.duration_seconds, 'duration_seconds', { min: 0 });
     }
     if (Object.prototype.hasOwnProperty.call(payload, 'position')) {
         updates.position = parseNonNegativeInt(payload.position, 'position', { min: 1 });

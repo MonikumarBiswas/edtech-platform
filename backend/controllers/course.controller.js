@@ -77,9 +77,23 @@ const updateCourse = async (req, res) => {
     }
 };
 
+const deleteCourse = async (req, res) => {
+    try {
+        const result = await courseService.deleteCourse(req.params.courseId, req.user?.user_id);
+        return res.status(200).json({
+            success: true,
+            message: 'Course and all associated modules, lessons, and materials deleted successfully.',
+            data: result
+        });
+    } catch (error) {
+        return handleCourseError(res, error);
+    }
+};
+
 module.exports = {
     handleMissingCourseId,
     createCourse,
     getCourseById,
-    updateCourse
+    updateCourse,
+    deleteCourse
 };

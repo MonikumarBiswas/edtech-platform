@@ -37,7 +37,7 @@ const ALLOWED_MATERIALS_EXT = '.pdf,.doc,.docx,.ppt,.pptx,.txt,.zip';
 
 const formatDuration = (seconds) => {
     const s = Number(seconds) || 0;
-    if (s <= 0) return '0m';
+    if (s <= 0) return null;
     const hrs = Math.floor(s / 3600);
     const mins = Math.floor((s % 3600) / 60);
     const secs = s % 60;
@@ -180,7 +180,7 @@ const CourseContentManager = ({ courseId, onBack, onEditCourse }) => {
             title: '',
             description: '',
             position: String(nextPos),
-            duration_seconds: '0',
+            duration_seconds: '',
             is_published: false
         });
         setLessonModal({ open: true, mode: 'create', moduleId: mod.module_id, lesson: null });
@@ -342,6 +342,12 @@ const CourseContentManager = ({ courseId, onBack, onEditCourse }) => {
             } else if (type === 'video') {
                 await courseApi.deleteLessonVideo(courseId, payload.moduleId, payload.lessonId);
                 toast.success('Video removed.');
+            } else if (type === 'course') {
+                await courseApi.deleteCourse(courseId);
+                toast.success('Course and all associated content deleted.');
+                setConfirmTarget(null);
+                onBack?.();
+                return;
             }
             setConfirmTarget(null);
             await loadHierarchy();
@@ -421,10 +427,12 @@ const CourseContentManager = ({ courseId, onBack, onEditCourse }) => {
                                 <span className="px-2.5 py-0.5 rounded-full bg-mint text-forest font-semibold">
                                     Module {activeModule.position}: {activeModule.title}
                                 </span>
-                                <span className="px-2.5 py-0.5 rounded-full bg-cream border border-sage/60 text-charcoal/75 font-medium inline-flex items-center gap-1">
-                                    <Clock className="w-3 h-3 text-botanical" />
-                                    {formatDuration(activeLesson.duration_seconds)}
-                                </span>
+                                {formatDuration(activeLesson.duration_seconds) && (
+                                    <span className="px-2.5 py-0.5 rounded-full bg-cream border border-sage/60 text-charcoal/75 font-medium inline-flex items-center gap-1">
+                                        <Clock className="w-3 h-3 text-botanical" />
+                                        {formatDuration(activeLesson.duration_seconds)}
+                                    </span>
+                                )}
                                 <span
                                     className={`px-2.5 py-0.5 rounded-full font-semibold ${
                                         activeLesson.is_published
@@ -758,14 +766,30 @@ const CourseContentManager = ({ courseId, onBack, onEditCourse }) => {
                                     {course.description || 'No description provided yet.'}
                                 </p>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => onEditCourse?.(course)}
-                                className="h-9 px-4 rounded-xl border border-sage/80 bg-white hover:bg-mint text-forest text-xs font-semibold inline-flex items-center gap-1.5 transition shrink-0"
-                            >
-                                <Edit3 className="w-3.5 h-3.5" />
-                                Edit Course
-                            </button>
+                            <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() => onEditCourse?.(course)}
+                                    className="h-9 px-4 rounded-xl border border-sage/80 bg-white hover:bg-mint text-forest text-xs font-semibold inline-flex items-center gap-1.5 transition"
+                                >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                    Edit Course
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setConfirmTarget({
+                                            type: 'course',
+                                            label: course.course_name,
+                                            payload: { courseId }
+                                        })
+                                    }
+                                    className="h-9 px-3.5 rounded-xl border border-red-200 bg-white hover:bg-red-50 text-red-700 text-xs font-semibold inline-flex items-center gap-1.5 transition"
+                                >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    Delete Course
+                                </button>
+                            </div>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-3 border-t border-sage/35 text-xs text-charcoal/70">
@@ -924,11 +948,15 @@ const CourseContentManager = ({ courseId, onBack, onEditCourse }) => {
                                                                             <span className="font-semibold text-botanical tabular">
                                                                                 Lesson {lesson.position}
                                                                             </span>
-                                                                            <span className="text-charcoal/40">·</span>
-                                                                            <span className="inline-flex items-center gap-1 text-charcoal/65">
-                                                                                <Clock className="w-3 h-3" />
-                                                                                {formatDuration(lesson.duration_seconds)}
-                                                                            </span>
+                                                                            {formatDuration(lesson.duration_seconds) && (
+                                                                                <>
+                                                                                    <span className="text-charcoal/40">·</span>
+                                                                                    <span className="inline-flex items-center gap-1 text-charcoal/65">
+                                                                                        <Clock className="w-3 h-3" />
+                                                                                        {formatDuration(lesson.duration_seconds)}
+                                                                                    </span>
+                                                                                </>
+                                                                            )}
                                                                             <span className="text-charcoal/40">·</span>
                                                                             <span className="inline-flex items-center gap-1 text-charcoal/65">
                                                                                 <FileText className="w-3 h-3" />
@@ -1110,10 +1138,11 @@ const CourseContentManager = ({ courseId, onBack, onEditCourse }) => {
                                 onChange={(e) => setLessonForm((f) => ({ ...f, position: e.target.value }))}
                             />
                         </Field>
-                        <Field label="Duration (seconds)">
+                        <Field label="Duration (seconds)" optional>
                             <input
                                 type="number"
                                 min="0"
+                                placeholder="Optional"
                                 className={`${inputClass} tabular`}
                                 value={lessonForm.duration_seconds}
                                 onChange={(e) => setLessonForm((f) => ({ ...f, duration_seconds: e.target.value }))}
@@ -1138,7 +1167,11 @@ const CourseContentManager = ({ courseId, onBack, onEditCourse }) => {
                 onConfirm={handleConfirmDelete}
                 loading={deleting}
                 title={`Delete ${confirmTarget?.type || 'item'}?`}
-                message={`Are you sure you want to delete "${confirmTarget?.label}"? This action cannot be undone.`}
+                message={
+                    confirmTarget?.type === 'course'
+                        ? `Are you sure you want to delete "${confirmTarget?.label}"? This will permanently delete the course along with all its associated modules, lessons, materials, and videos.`
+                        : `Are you sure you want to delete "${confirmTarget?.label}"? This action cannot be undone.`
+                }
             />
         </div>
     );

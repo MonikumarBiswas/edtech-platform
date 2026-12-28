@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Leaf, Mail, ShieldCheck } from 'lucide-react';
 import { authApi } from '../../api/authApi';
 import { useAuth } from '../../context/AuthContext';
@@ -13,6 +13,9 @@ const AuthPage = ({ mode = 'login' }) => {
     const { login, isAuthenticated, role, authError, setAuthError } = useAuth();
     const toast = useToast();
     const navigate = useNavigate();
+    const location = useLocation();
+    const redirectMessage = location.state?.message || '';
+    const redirectFrom = location.state?.from || '';
 
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
@@ -28,14 +31,15 @@ const AuthPage = ({ mode = 'login' }) => {
 
     useEffect(() => {
         if (isAuthenticated && role) {
-            const target = role === 'ADMIN' ? '/admin' : role === 'TEACHER' ? '/teacher' : '/student';
+            const fallback = role === 'ADMIN' ? '/admin' : role === 'TEACHER' ? '/teacher' : '/student';
+            const target = redirectFrom && redirectFrom !== '/login' ? redirectFrom : fallback;
             navigate(target, { replace: true });
         }
-    }, [isAuthenticated, role, navigate]);
+    }, [isAuthenticated, role, navigate, redirectFrom]);
 
     useEffect(() => {
         setError('');
-        setInfo('');
+        setInfo(redirectMessage || '');
         setOtp('');
         setPassword('');
         setConfirmPassword('');

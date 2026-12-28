@@ -32,6 +32,14 @@ app.use(
         maxAge: '1d'
     })
 );
+app.use(
+    '/uploads/profile-pictures',
+    express.static(path.resolve(__dirname, 'uploads/profile-pictures'), {
+        dotfiles: 'deny',
+        index: false,
+        maxAge: '1d'
+    })
+);
 
 // Request parsing
 app.use(express.json({
