@@ -54,6 +54,9 @@ const CourseDetailsPage = () => {
     const [activeLessonRef, setActiveLessonRef] = useState(null);
     const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
     const [downloadingId, setDownloadingId] = useState(null);
+    const [accessTokenInput, setAccessTokenInput] = useState('');
+    const [verifyingToken, setVerifyingToken] = useState(false);
+    const [tokenError, setTokenError] = useState('');
 
     const loadCourse = useCallback(async () => {
         setLoading(true);
@@ -87,6 +90,26 @@ const CourseDetailsPage = () => {
     useEffect(() => {
         loadCourse();
     }, [loadCourse]);
+
+    const handleVerifyAccessToken = async (e) => {
+        e.preventDefault();
+        if (!accessTokenInput.trim()) {
+            setTokenError('Please enter the course access token.');
+            return;
+        }
+        setVerifyingToken(true);
+        setTokenError('');
+        try {
+            await courseApi.verifyCourseAccess(courseId, accessTokenInput.trim());
+            toast.success('Course unlocked! You now have full access.');
+            setAccessTokenInput('');
+            await loadCourse();
+        } catch (err) {
+            setTokenError(err.message || 'Invalid access token.');
+        } finally {
+            setVerifyingToken(false);
+        }
+    };
 
     const modules = hierarchy?.modules || course?.modules || [];
     const totalLessons = modules.reduce((sum, m) => sum + (m.lessons?.length || 0), 0);
@@ -540,14 +563,39 @@ const CourseDetailsPage = () => {
 
                             <div className="p-6">
                                 {accessRestricted ? (
-                                    <div className="p-6 rounded-xl border border-sage/50 bg-cream/35 text-center space-y-2">
-                                        <Lock className="w-6 h-6 text-botanical mx-auto" />
-                                        <h3 className="font-display text-base font-semibold text-forest">
-                                            Enrollment Required
-                                        </h3>
-                                        <p className="text-xs text-charcoal/70 max-w-md mx-auto">
-                                            Enroll in this course to unlock all modules, lessons, lecture videos, and downloadable materials.
-                                        </p>
+                                    <div className="p-6 rounded-xl border border-sage/50 bg-cream/35 text-center space-y-4">
+                                        <Lock className="w-7 h-7 text-botanical mx-auto" />
+                                        <div className="space-y-1">
+                                            <h3 className="font-display text-base font-semibold text-forest">
+                                                Access Token Required
+                                            </h3>
+                                            <p className="text-xs text-charcoal/70 max-w-md mx-auto">
+                                                This course is protected. Enter the access token provided by your instructor to unlock all modules, lessons, videos, and materials.
+                                            </p>
+                                        </div>
+                                        <form onSubmit={handleVerifyAccessToken} className="max-w-sm mx-auto space-y-2.5">
+                                            {tokenError && (
+                                                <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                                                    {tokenError}
+                                                </p>
+                                            )}
+                                            <div className="flex items-center gap-2">
+                                                <input
+                                                    type="text"
+                                                    value={accessTokenInput}
+                                                    onChange={(e) => setAccessTokenInput(e.target.value)}
+                                                    placeholder="Enter course access token"
+                                                    className="flex-1 h-10 px-3.5 rounded-xl border border-sage/80 bg-white text-sm text-forest focus:outline-none focus:ring-2 focus:ring-botanical/30"
+                                                />
+                                                <button
+                                                    type="submit"
+                                                    disabled={verifyingToken}
+                                                    className="h-10 px-4 rounded-xl bg-forest hover:bg-botanical text-cream text-xs font-semibold transition disabled:opacity-50 shrink-0"
+                                                >
+                                                    {verifyingToken ? 'Verifying...' : 'Unlock Course'}
+                                                </button>
+                                            </div>
+                                        </form>
                                     </div>
                                 ) : modules.length === 0 ? (
                                     <EmptyState

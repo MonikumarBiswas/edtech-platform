@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { CheckCircle2, RefreshCw, User } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { BookOpen, CheckCircle2, Clock, ExternalLink, RefreshCw, User } from 'lucide-react';
+import { courseApi } from '../../api/courseApi';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import DashboardLayout from '../../components/layout/DashboardLayout';
 import SettingsPage from './SettingsPage';
-import { Avatar, StatusBadge, formatDate } from '../../components/common/BotanicalUI';
+import { getCourseThumbnail } from '../../data/botanicalData';
+import { Avatar, EmptyState, StatusBadge, formatDate } from '../../components/common/BotanicalUI';
 
 const StudentDashboard = () => {
     const { profile, roles, refreshDashboard } = useAuth();
@@ -13,11 +15,29 @@ const StudentDashboard = () => {
     const [searchParams] = useSearchParams();
     const [activeNav, setActiveNav] = useState(searchParams.get('tab') === 'settings' ? 'settings' : 'profile');
     const [refreshing, setRefreshing] = useState(false);
+    const [accessedCourses, setAccessedCourses] = useState([]);
+    const [loadingCourses, setLoadingCourses] = useState(true);
+
+    const loadAccessedCourses = useCallback(async () => {
+        setLoadingCourses(true);
+        try {
+            const res = await courseApi.getStudentAccessedCourses();
+            setAccessedCourses(res?.data || []);
+        } catch {
+            setAccessedCourses([]);
+        } finally {
+            setLoadingCourses(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadAccessedCourses();
+    }, [loadAccessedCourses]);
 
     const handleRefresh = async () => {
         setRefreshing(true);
         try {
-            await refreshDashboard();
+            await Promise.all([refreshDashboard(), loadAccessedCourses()]);
             toast.success('Profile refreshed.');
         } catch (err) {
             toast.error(err.message);
@@ -27,7 +47,8 @@ const StudentDashboard = () => {
     };
 
     const navItems = [
-        { key: 'profile', label: 'My Profile', icon: <User className="w-4 h-4" /> }
+        { key: 'profile', label: 'My Profile', icon: <User className="w-4 h-4" /> },
+        { key: 'courses', label: 'My Courses', icon: <BookOpen className="w-4 h-4" />, badge: accessedCourses.length }
     ];
 
     const infoItems = [
@@ -76,6 +97,88 @@ const StudentDashboard = () => {
         >
             {activeNav === 'settings' ? (
                 <SettingsPage />
+            ) : activeNav === 'courses' ? (
+                <section className="bg-white border border-sage/50 rounded-2xl shadow-sm overflow-hidden">
+                    <div className="px-6 py-4 border-b border-sage/35 bg-cream/40 flex items-center justify-between">
+                        <div>
+                            <h3 className="font-display text-lg font-semibold text-forest">My Courses</h3>
+                            <p className="text-xs text-charcoal/65 mt-0.5">
+                                Courses you have accessed appear here for quick continuation.
+                            </p>
+                        </div>
+                        <Link
+                            to="/courses"
+                            className="h-8 px-3 rounded-lg border border-sage/75 bg-white hover:bg-mint text-forest text-xs font-semibold inline-flex items-center gap-1.5 transition"
+                        >
+                            Browse Courses
+                        </Link>
+                    </div>
+                    <div className="p-6">
+                        {loadingCourses ? (
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                {[1, 2, 3].map((n) => (
+                                    <div key={n} className="skeleton h-52 rounded-xl" />
+                                ))}
+                            </div>
+                        ) : accessedCourses.length === 0 ? (
+                            <EmptyState
+                                icon={<BookOpen className="w-6 h-6" />}
+                                title="No courses accessed yet"
+                                description="Explore available courses and enter an access token if required to start learning."
+                                action={
+                                    <Link
+                                        to="/courses"
+                                        className="h-9 px-4 rounded-xl bg-forest hover:bg-botanical text-cream text-xs font-semibold inline-flex items-center gap-1.5 transition"
+                                    >
+                                        Browse Courses
+                                    </Link>
+                                }
+                            />
+                        ) : (
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                                {accessedCourses.map((course) => (
+                                    <article
+                                        key={course.course_id}
+                                        className="bg-white border border-sage/50 hover:border-leaf rounded-2xl overflow-hidden shadow-sm hover:shadow-organic transition flex flex-col"
+                                    >
+                                        <div className="h-36 bg-mint/40 relative">
+                                            <img
+                                                src={getCourseThumbnail(course)}
+                                                alt={course.course_name}
+                                                className="w-full h-full object-cover"
+                                            />
+                                        </div>
+                                        <div className="p-4 flex-1 flex flex-col gap-2">
+                                            <span className="text-[11px] font-semibold uppercase tracking-wider text-botanical">
+                                                {course.category || 'Course'}{course.level ? ` · ${course.level}` : ''}
+                                            </span>
+                                            <h4 className="font-display text-base font-semibold text-forest line-clamp-2">
+                                                {course.course_name}
+                                            </h4>
+                                            {course.teacher_name && (
+                                                <p className="text-xs text-charcoal/65">
+                                                    Instructor: <span className="font-medium text-forest">{course.teacher_name}</span>
+                                                </p>
+                                            )}
+                                            <div className="pt-2 mt-auto border-t border-sage/30 flex items-center justify-between text-[11px] text-charcoal/60">
+                                                <span className="inline-flex items-center gap-1">
+                                                    <Clock className="w-3 h-3" />
+                                                    {formatDate(course.last_accessed_at)}
+                                                </span>
+                                                <Link
+                                                    to={`/courses/${course.course_id}`}
+                                                    className="text-botanical hover:text-forest font-semibold inline-flex items-center gap-1"
+                                                >
+                                                    Open Course <ExternalLink className="w-3 h-3" />
+                                                </Link>
+                                            </div>
+                                        </div>
+                                    </article>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </section>
             ) : (
                 <div className="space-y-6">
                     <section className="relative overflow-hidden bg-forest text-cream rounded-2xl p-6 sm:p-8 shadow-organic">

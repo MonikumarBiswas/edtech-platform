@@ -36,6 +36,16 @@ export const courseApi = {
     updateCourse: (courseId, payload) => apiClient.put(`/api/courses/${courseId}`, payload),
     deleteCourse: (courseId) => apiClient.delete(`/api/courses/${courseId}`),
 
+    // Course Access Token (Teacher/Admin & Student)
+    getCourseAccess: (courseId) => apiClient.get(`/api/courses/${courseId}/access`),
+    updateCourseAccess: (courseId, accessToken) =>
+        apiClient.put(`/api/courses/${courseId}/access`, { accessToken }),
+    removeCourseAccess: (courseId) => apiClient.delete(`/api/courses/${courseId}/access`),
+    getCourseAccessStatus: (courseId) => apiClient.get(`/api/courses/${courseId}/access-status`),
+    verifyCourseAccess: (courseId, accessToken) =>
+        apiClient.post(`/api/courses/${courseId}/access`, { accessToken }),
+    getStudentAccessedCourses: () => apiClient.get('/api/courses/student/accessed'),
+
     // Module CRUD
     getModules: (courseId) => apiClient.get(`/api/courses/${courseId}/modules`),
     createModule: (courseId, payload) => apiClient.post(`/api/courses/${courseId}/modules`, payload),

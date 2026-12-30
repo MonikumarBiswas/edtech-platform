@@ -17,6 +17,7 @@ const CourseUploadForm = ({ onCreated }) => {
         duration: '',
         price: '0.00',
         status: 'DRAFT',
+        accessToken: '',
         description: '',
         syllabus: ''
     });
@@ -39,6 +40,7 @@ const CourseUploadForm = ({ onCreated }) => {
             duration: '',
             price: '0.00',
             status: 'DRAFT',
+            accessToken: '',
             description: '',
             syllabus: ''
         });
@@ -89,7 +91,8 @@ const CourseUploadForm = ({ onCreated }) => {
             price: Number(priceNum.toFixed(2)),
             duration: form.duration.trim() || null,
             description: form.description.trim() || null,
-            syllabus: form.syllabus.trim() || null
+            syllabus: form.syllabus.trim() || null,
+            ...(form.accessToken.trim() ? { accessToken: form.accessToken.trim() } : {})
         };
 
         setCreating(true);
@@ -204,6 +207,16 @@ const CourseUploadForm = ({ onCreated }) => {
                             <option value="PUBLISHED">PUBLISHED</option>
                             <option value="ARCHIVED">ARCHIVED</option>
                         </select>
+                    </Field>
+
+                    <Field label="Access Token" optional hint="Leave blank for open access to all authenticated students">
+                        <input
+                            className={inputClass}
+                            value={form.accessToken}
+                            onChange={(e) => setForm((f) => ({ ...f, accessToken: e.target.value }))}
+                            placeholder="e.g. BIO-2026 (optional)"
+                            maxLength={100}
+                        />
                     </Field>
 
                     <Field label="Description" optional className="sm:col-span-2 lg:col-span-3">

@@ -23,6 +23,9 @@ const CourseEditModal = ({ open, course, onClose, onSaved }) => {
     const [error, setError] = useState('');
     const [thumbnailPreview, setThumbnailPreview] = useState('');
     const [thumbnailDirty, setThumbnailDirty] = useState(false);
+    const [accessType, setAccessType] = useState('OPEN');
+    const [accessTokenInput, setAccessTokenInput] = useState('');
+    const [removingToken, setRemovingToken] = useState(false);
 
     useEffect(() => {
         if (course && open) {
@@ -38,9 +41,29 @@ const CourseEditModal = ({ open, course, onClose, onSaved }) => {
             });
             setThumbnailPreview(getCourseThumbnail(course));
             setThumbnailDirty(false);
+            setAccessTokenInput('');
             setError('');
+            courseApi.getCourseAccess(course.course_id)
+                .then((res) => setAccessType(res?.data?.access_type || 'OPEN'))
+                .catch(() => setAccessType('OPEN'));
         }
     }, [course, open]);
+
+    const handleRemoveAccessToken = async () => {
+        if (!course) return;
+        setRemovingToken(true);
+        setError('');
+        try {
+            await courseApi.removeCourseAccess(course.course_id);
+            setAccessType('OPEN');
+            setAccessTokenInput('');
+            toast.success('Access token removed. Course is now open.');
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setRemovingToken(false);
+        }
+    };
 
     const handleThumbnailChange = (e) => {
         const file = e.target.files?.[0];
@@ -91,6 +114,9 @@ const CourseEditModal = ({ open, course, onClose, onSaved }) => {
         setSaving(true);
         try {
             const res = await courseApi.updateCourse(course.course_id, payload);
+            if (accessTokenInput.trim()) {
+                await courseApi.updateCourseAccess(course.course_id, accessTokenInput.trim());
+            }
             if (thumbnailDirty) {
                 if (thumbnailPreview) {
                     saveCourseThumbnail(course.course_id, thumbnailPreview);
@@ -232,6 +258,33 @@ const CourseEditModal = ({ open, course, onClose, onSaved }) => {
                             <option key={s} value={s}>{s}</option>
                         ))}
                     </select>
+                </Field>
+
+                <Field
+                    label={`Access Token (${accessType === 'TOKEN_REQUIRED' ? 'Protected' : 'Open'})`}
+                    optional
+                    hint={accessType === 'TOKEN_REQUIRED' ? 'Enter a new token to replace, or remove it below' : 'Leave blank to keep open'}
+                    className="sm:col-span-2"
+                >
+                    <div className="flex flex-wrap items-center gap-2">
+                        <input
+                            className={`${inputClass} flex-1 min-w-[180px]`}
+                            value={accessTokenInput}
+                            onChange={(e) => setAccessTokenInput(e.target.value)}
+                            placeholder={accessType === 'TOKEN_REQUIRED' ? 'Enter new token to update...' : 'Set access token (optional)'}
+                            maxLength={100}
+                        />
+                        {accessType === 'TOKEN_REQUIRED' && (
+                            <button
+                                type="button"
+                                onClick={handleRemoveAccessToken}
+                                disabled={removingToken}
+                                className="h-9 px-3 rounded-xl border border-red-200 bg-white hover:bg-red-50 text-red-700 text-xs font-semibold transition disabled:opacity-50"
+                            >
+                                {removingToken ? 'Removing...' : 'Remove Token'}
+                            </button>
+                        )}
+                    </div>
                 </Field>
 
                 <Field label="Academic Level">
