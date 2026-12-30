@@ -171,6 +171,19 @@ const updateUserRole = async (req, res) => {
     }
 };
 
+const deleteTeacher = async (req, res) => {
+    try {
+        const data = await dashboardService.deleteTeacherByAdmin(req.params.teacherId, req.user?.user_id);
+        return res.status(200).json({
+            success: true,
+            message: 'Teacher account deleted successfully.',
+            data
+        });
+    } catch (error) {
+        return handleError(res, error, 'Admin delete teacher error');
+    }
+};
+
 module.exports = {
     getDashboard,
     getAllCourses,
@@ -179,6 +192,7 @@ module.exports = {
     getAllTeachers,
     createTeacher,
     createAdmin,
+    deleteTeacher,
     updateUserAccess,
     updateUserRole
 };

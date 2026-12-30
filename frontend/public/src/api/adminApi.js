@@ -11,6 +11,8 @@ export const adminApi = {
         apiClient.get('/api/admin/teachers', { params: cleanParams(params) }),
     createTeacher: (payload) =>
         apiClient.post('/api/admin/teachers', payload),
+    deleteTeacher: (teacherId) =>
+        apiClient.delete(`/api/admin/teachers/${teacherId}`),
     createAdmin: (payload) =>
         apiClient.post('/api/admin/admins', payload),
     updateUserAccess: (userId, status) =>

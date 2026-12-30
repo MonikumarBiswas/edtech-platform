@@ -18,7 +18,8 @@ const {
     upsertCourseCategory,
     createCourseAuditLog
 } = require('../models/course.model');
-const { isStudentEnrolled } = require('../models/material.model');
+const { upsertCourseAccessConfig } = require('../models/courseAccess.model');
+const { hashAccessToken, canStudentAccessCourse } = require('./courseAccess.service');
 
 const UPDATABLE_FIELDS = [
     'course_name',
@@ -496,6 +497,22 @@ const createCourse = async (payload = {}, rawUserId, ipAddress = null) => {
         }
         await assignCourseInstructor(courseId, instructorId, connection);
 
+        const rawAccessToken = payload.accessToken ?? payload.access_token ?? '';
+        const trimmedToken = typeof rawAccessToken === 'string' ? rawAccessToken.trim() : '';
+        if (trimmedToken.length > 0) {
+            if (trimmedToken.length < 3 || trimmedToken.length > 100) {
+                throw createHttpError('Access token must be between 3 and 100 characters.', 400);
+            }
+            await upsertCourseAccessConfig(
+                courseId,
+                'TOKEN_REQUIRED',
+                hashAccessToken(trimmedToken),
+                connection
+            );
+        } else {
+            await upsertCourseAccessConfig(courseId, 'OPEN', null, connection);
+        }
+
         await createCourseAuditLog(
             {
                 userId,
@@ -561,7 +578,7 @@ const getCourseDetailsForUser = async (rawCourseId, rawUserId) => {
         isAuthorized = true;
         canSeeUnpublished = true;
     } else if (isStudent && String(existing.status).toUpperCase() === 'PUBLISHED') {
-        isAuthorized = await isStudentEnrolled(courseId, userId);
+        isAuthorized = await canStudentAccessCourse(courseId, userId, { recordAccess: true });
         canSeeUnpublished = false;
     }
 
