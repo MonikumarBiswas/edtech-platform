@@ -8,9 +8,9 @@ const {
     findUserAuthContext,
     isActiveCourseInstructor
 } = require('../models/course.model');
+const { canStudentAccessCourse } = require('./courseAccess.service');
 const {
     findLessonWithCourse,
-    isStudentEnrolled,
     createMaterial,
     findMaterialById,
     findMaterialsByLessonId,
@@ -262,7 +262,7 @@ const assertCanViewCourseMaterials = async ({ userId, roles }, context) => {
         const isPublishedLesson = Boolean(context.is_published);
 
         if (isPublishedCourse && isPublishedLesson) {
-            const enrolled = await isStudentEnrolled(context.course_id, userId);
+            const enrolled = await canStudentAccessCourse(context.course_id, userId);
             if (enrolled) {
                 return;
             }

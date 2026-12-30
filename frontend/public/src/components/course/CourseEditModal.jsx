@@ -228,8 +228,8 @@ const CourseEditModal = ({ open, course, onClose, onSaved }) => {
                         value={form.status}
                         onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}
                     >
-                        {COURSE_STATUSES.map((st) => (
-                            <option key={st} value={st}>{st}</option>
+                        {COURSE_STATUSES.map((s) => (
+                            <option key={s} value={s}>{s}</option>
                         ))}
                     </select>
                 </Field>

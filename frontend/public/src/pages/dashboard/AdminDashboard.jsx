@@ -249,6 +249,8 @@ const AdminDashboard = () => {
     const [editingCourse, setEditingCourse] = useState(null);
     const [accessTarget, setAccessTarget] = useState(null);
     const [updatingAccess, setUpdatingAccess] = useState(false);
+    const [deleteTeacherTarget, setDeleteTeacherTarget] = useState(null);
+    const [deletingTeacher, setDeletingTeacher] = useState(false);
     const [updatingCourseId, setUpdatingCourseId] = useState(null);
     const [updatingRoleId, setUpdatingRoleId] = useState(null);
 
@@ -374,6 +376,21 @@ const AdminDashboard = () => {
         settings: 'Account Settings'
     };
 
+    const handleDeleteTeacher = async () => {
+        if (!deleteTeacherTarget) return;
+        setDeletingTeacher(true);
+        try {
+            await adminApi.deleteTeacher(deleteTeacherTarget.user_id);
+            toast.success(`Teacher "${deleteTeacherTarget.name}" deleted.`);
+            setDeleteTeacherTarget(null);
+            await Promise.all([fetchTeachers(), refreshDashboard()]);
+        } catch (err) {
+            toast.error(err.message);
+        } finally {
+            setDeletingTeacher(false);
+        }
+    };
+
     const renderAccessButtons = (user, roleLabel) => {
         const current = String(user.status).toLowerCase();
         return (
@@ -403,6 +420,15 @@ const AdminDashboard = () => {
                         className="h-8 px-2.5 rounded-lg border border-red-200 bg-red-50 text-red-800 text-xs font-semibold hover:bg-red-100 transition"
                     >
                         Deny / Suspend
+                    </button>
+                )}
+                {roleLabel === 'Teacher' && (
+                    <button
+                        type="button"
+                        onClick={() => setDeleteTeacherTarget(user)}
+                        className="h-8 px-2.5 rounded-lg border border-red-300 bg-white text-red-700 text-xs font-semibold hover:bg-red-50 transition"
+                    >
+                        Delete
                     </button>
                 )}
             </div>
@@ -878,6 +904,16 @@ const AdminDashboard = () => {
                             ? 'Suspend Account'
                             : 'Disable Account'
                 }
+            />
+            <ConfirmModal
+                open={Boolean(deleteTeacherTarget)}
+                onClose={() => !deletingTeacher && setDeleteTeacherTarget(null)}
+                onConfirm={handleDeleteTeacher}
+                loading={deletingTeacher}
+                title="Delete Teacher Account?"
+                message={`Are you sure you want to permanently delete teacher "${deleteTeacherTarget?.name}" (${deleteTeacherTarget?.email})? This action cannot be undone.`}
+                confirmLabel="Delete Teacher"
+                danger
             />
         </DashboardLayout>
     );

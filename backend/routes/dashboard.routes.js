@@ -9,6 +9,7 @@ const {
     getAllTeachers,
     createTeacher,
     createAdmin,
+    deleteTeacher,
     updateUserAccess,
     updateUserRole
 } = require('../controllers/dashboard.controller');
@@ -32,6 +33,7 @@ adminRoutes.get('/teachers', getAllTeachers);
 
 // Admin-only account provisioning
 adminRoutes.post('/teachers', createTeacher);
+adminRoutes.delete('/teachers/:teacherId', deleteTeacher);
 adminRoutes.post('/admins', createAdmin);
 
 // Grant / deny access for teachers and students

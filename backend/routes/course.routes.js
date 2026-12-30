@@ -8,6 +8,14 @@ const {
     updateCourse,
     deleteCourse
 } = require('../controllers/course.controller');
+const {
+    getTeacherCourseAccess,
+    updateTeacherCourseAccess,
+    removeTeacherCourseAccess,
+    getStudentCourseAccessStatus,
+    verifyStudentCourseAccess,
+    getStudentAccessedCourses
+} = require('../controllers/courseAccess.controller');
 
 const router = express.Router();
 
@@ -19,8 +27,20 @@ router.post(
     createCourse
 );
 
+// Student: list previously accessed courses (must be before /:courseId)
+router.get('/student/accessed', authenticateUser, getStudentAccessedCourses);
+
 // Retrieve course with full hierarchy (Course -> Modules -> Lessons -> Materials/Videos)
 router.get('/:courseId', authenticateUser, getCourseById);
+
+// Course Access Management (Teacher/Admin)
+router.get('/:courseId/access', authenticateUser, getTeacherCourseAccess);
+router.put('/:courseId/access', authenticateUser, updateTeacherCourseAccess);
+router.delete('/:courseId/access', authenticateUser, removeTeacherCourseAccess);
+
+// Course Access Verification (Student)
+router.get('/:courseId/access-status', authenticateUser, getStudentCourseAccessStatus);
+router.post('/:courseId/access', authenticateUser, verifyStudentCourseAccess);
 
 // Update course metadata
 router.put('/', authenticateUser, handleMissingCourseId);

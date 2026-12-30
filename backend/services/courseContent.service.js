@@ -10,9 +10,9 @@ const {
     isActiveCourseInstructor
 } = require('../models/course.model');
 const {
-    isStudentEnrolled,
     findMaterialWithContextById
 } = require('../models/material.model');
+const { canStudentAccessCourse } = require('./courseAccess.service');
 const {
     createModule,
     findModuleByIdInCourse,
@@ -184,7 +184,7 @@ const verifyCourseReadAccess = async (rawCourseId, rawUserId) => {
     }
 
     if (isStudent && String(course.status).toUpperCase() === 'PUBLISHED') {
-        const enrolled = await isStudentEnrolled(courseId, userCtx.userId);
+        const enrolled = await canStudentAccessCourse(courseId, userCtx.userId);
         if (enrolled) {
             return { userCtx, courseId, course, includeUnpublished: false };
         }

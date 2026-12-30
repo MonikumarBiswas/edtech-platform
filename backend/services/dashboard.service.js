@@ -748,6 +748,43 @@ const updateUserRoleByAdmin = async (
     }
 };
 
+const deleteTeacherByAdmin = async (rawTeacherId, rawAdminId) => {
+    const teacherId = parsePositiveIntId(rawTeacherId, 'Invalid teacher ID.');
+    const adminId = parsePositiveIntId(rawAdminId, 'Invalid admin ID.');
+
+    if (teacherId === adminId) {
+        const err = new Error('You cannot delete your own account.');
+        err.statusCode = 400;
+        throw err;
+    }
+
+    const { pool } = require('../config/db');
+    const [rows] = await pool.query(
+        `SELECT u.user_id, u.name, r.role_name
+         FROM users u
+         LEFT JOIN user_roles ur ON ur.user_id = u.user_id
+         LEFT JOIN roles r ON r.role_id = ur.role_id
+         WHERE u.user_id = ?`,
+        [teacherId]
+    );
+
+    if (!rows.length) {
+        const err = new Error('Teacher not found.');
+        err.statusCode = 404;
+        throw err;
+    }
+
+    const isTeacher = rows.some((r) => String(r.role_name).toUpperCase() === 'TEACHER');
+    if (!isTeacher) {
+        const err = new Error('Target user is not a teacher.');
+        err.statusCode = 400;
+        throw err;
+    }
+
+    await pool.query('DELETE FROM users WHERE user_id = ?', [teacherId]);
+    return { user_id: teacherId, deleted: true };
+};
+
 module.exports = {
     MAX_INT,
     USER_STATUS_VALUES,
@@ -763,6 +800,7 @@ module.exports = {
     listAdminTeachers,
     createTeacherByAdmin,
     createAdminByAdmin,
+    deleteTeacherByAdmin,
     updateUserAccessByAdmin,
     updateUserRoleByAdmin,
     updateCourseStatusByAdmin
