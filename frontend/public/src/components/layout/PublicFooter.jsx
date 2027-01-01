@@ -81,11 +81,11 @@ const PublicFooter = () => {
                         <ul className="space-y-3 text-sm text-mint/80">
                             <li className="flex items-start gap-2.5">
                                 <Mail className="w-4 h-4 text-sage mt-0.5 shrink-0" />
-                                <span>support@florabio.academy</span>
+                                <span>monikumarbiswas226@gmail.com</span>
                             </li>
                             <li className="flex items-start gap-2.5">
                                 <Phone className="w-4 h-4 text-sage mt-0.5 shrink-0" />
-                                <span>+880 1700-000000</span>
+                                <span>01889666533</span>
                             </li>
                             <li className="flex items-start gap-2.5">
                                 <MapPin className="w-4 h-4 text-sage mt-0.5 shrink-0" />
