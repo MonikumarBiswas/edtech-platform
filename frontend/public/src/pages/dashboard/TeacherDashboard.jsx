@@ -305,6 +305,11 @@ const TeacherDashboard = () => {
                         courseId={managingCourseId}
                         onBack={() => setManagingCourseId(null)}
                         onEditCourse={(c) => setEditingCourse(c)}
+                        onCourseDeleted={async () => {
+                            setManagingCourseId(null);
+                            await loadCourses();
+                            await refreshDashboard();
+                        }}
                     />
                 ) : renderCoursesSection()
             )}

@@ -46,7 +46,7 @@ router.post('/:courseId/access', authenticateUser, verifyStudentCourseAccess);
 router.put('/', authenticateUser, handleMissingCourseId);
 router.put('/:courseId', authenticateUser, updateCourse);
 
-// Delete course (TEACHER only - owner/assigned teacher)
-router.delete('/:courseId', authenticateUser, authorizeRoles('TEACHER'), deleteCourse);
+// Delete course (TEACHER owner/assigned teacher or ADMIN)
+router.delete('/:courseId', authenticateUser, authorizeRoles('TEACHER', 'ADMIN'), deleteCourse);
 
 module.exports = router;

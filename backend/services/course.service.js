@@ -589,35 +589,50 @@ const getCourseDetailsForUser = async (rawCourseId, rawUserId) => {
     return getCourseHierarchy(courseId, { includeUnpublished: canSeeUnpublished });
 };
 
-const deleteCourse = async (rawCourseId, rawUserId) => {
+const deleteCourse = async (rawCourseId, rawUserId, ipAddress = null) => {
+    const userId = parsePositiveBigInt(rawUserId, 'Invalid authenticated user ID.', 401);
     const courseId = parsePositiveBigInt(
         rawCourseId,
         'Invalid course ID. Course ID must be a positive integer.',
         400
     );
-    const userId = parsePositiveBigInt(rawUserId, 'Invalid authenticated user ID.', 401);
+
+    const userContext = await findUserAuthContext(userId);
+    if (!userContext) {
+        throw createHttpError('User account not found.', 401);
+    }
+
+    if (String(userContext.status).toUpperCase() !== 'ACTIVE') {
+        throw createHttpError('Your account is not active.', 403);
+    }
 
     const existingCourse = await findCourseById(courseId);
     if (!existingCourse) {
         throw createHttpError('Course not found.', 404);
     }
 
-    const assigned = await isTeacherAssignedToCourse(courseId, userId);
-    if (!assigned) {
-        throw createHttpError('Forbidden. Only an assigned teacher can delete this course.', 403);
+    const isAdmin = userContext.roles.includes('ADMIN');
+    const isTeacher = userContext.roles.includes('TEACHER');
+
+    let isAuthorized = isAdmin;
+    if (!isAuthorized && isTeacher) {
+        isAuthorized = await isActiveCourseInstructor(courseId, userId);
     }
 
+    if (!isAuthorized) {
+        throw createHttpError(
+            'Forbidden. Only an assigned teacher or admin can delete this course.',
+            403
+        );
+    }
+
+    const { deleteCourseById } = require('../models/course.model');
+    const { findMediaForModule } = require('../models/courseContent.model');
     const {
-        findMediaForModule,
         countLessonsUsingVideoAsset,
         deleteVideoAssetById
-    } = require('../models/courseContent.model');
-    const { deleteStoredFileSafe } = require('./courseContent.service');
-
-    const [moduleRows] = await pool.query(
-        'SELECT module_id FROM modules WHERE course_id = ?',
-        [courseId]
-    );
+    } = require('../models/video.model');
+    const { cleanupOrphanedMediaFiles } = require('./courseContent.service');
 
     let mediaToCleanup = { materials: [], videos: [] };
     const connection = await pool.getConnection();
@@ -625,28 +640,56 @@ const deleteCourse = async (rawCourseId, rawUserId) => {
     try {
         await connection.beginTransaction();
 
+        const lockedCourse = await findCourseByIdForUpdate(courseId, connection);
+        if (!lockedCourse) {
+            throw createHttpError('Course not found.', 404);
+        }
+
+        const [moduleRows] = await connection.execute(
+            'SELECT module_id FROM modules WHERE course_id = ?',
+            [courseId]
+        );
+
         const allMaterials = [];
-        const allVideos = [];
+        const uniqueVideosMap = new Map();
         for (const mod of moduleRows) {
             const media = await findMediaForModule(mod.module_id, connection);
             allMaterials.push(...media.materials);
-            allVideos.push(...media.videos);
+            for (const vid of media.videos) {
+                if (vid?.video_asset_id && !uniqueVideosMap.has(vid.video_asset_id)) {
+                    uniqueVideosMap.set(vid.video_asset_id, vid);
+                }
+            }
         }
 
-        const { deleteCourseById } = require('../models/course.model');
+        // Remove enrollments first because enrollments.course_id FK is ON DELETE RESTRICT
+        await connection.execute('DELETE FROM enrollments WHERE course_id = ?', [courseId]);
+
         const affected = await deleteCourseById(courseId, connection);
         if (affected === 0) {
             throw createHttpError('Course not found.', 404);
         }
 
         const unreferencedVideos = [];
-        for (const vid of allVideos) {
+        for (const vid of uniqueVideosMap.values()) {
             const refs = await countLessonsUsingVideoAsset(vid.video_asset_id, connection);
             if (refs === 0) {
                 await deleteVideoAssetById(vid.video_asset_id, connection);
                 unreferencedVideos.push(vid);
             }
         }
+
+        await createCourseAuditLog(
+            {
+                userId,
+                courseId,
+                action: 'COURSE_DELETED',
+                oldValue: lockedCourse,
+                newValue: null,
+                ipAddress
+            },
+            connection
+        );
 
         await connection.commit();
         mediaToCleanup = { materials: allMaterials, videos: unreferencedVideos };
@@ -657,12 +700,7 @@ const deleteCourse = async (rawCourseId, rawUserId) => {
         connection.release();
     }
 
-    for (const mat of mediaToCleanup.materials) {
-        await deleteStoredFileSafe(mat.file_url);
-    }
-    for (const vid of mediaToCleanup.videos) {
-        await deleteStoredFileSafe(vid.playback_id);
-    }
+    await cleanupOrphanedMediaFiles(mediaToCleanup);
 
     return { course_id: courseId, deleted: true };
 };
