@@ -690,5 +690,6 @@ module.exports = {
     getHierarchicalLessonMaterials,
     updateHierarchicalMaterial,
     downloadHierarchicalMaterial,
-    deleteHierarchicalMaterial
+    deleteHierarchicalMaterial,
+    cleanupOrphanedMediaFiles
 };

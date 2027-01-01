@@ -7,14 +7,12 @@ import FeaturedCoursesCarousel from '../../components/home/FeaturedCoursesCarous
 import CategoriesSection from '../../components/home/CategoriesSection';
 import WhyChooseSection from '../../components/home/WhyChooseSection';
 import TeacherShowcase from '../../components/home/TeacherShowcase';
-import StatsSection from '../../components/home/StatsSection';
 import TestimonialsSection from '../../components/home/TestimonialsSection';
 
 const HomePage = () => {
     const [courses, setCourses] = useState([]);
     const [categories, setCategories] = useState([]);
     const [teachers, setTeachers] = useState([]);
-    const [stats, setStats] = useState(null);
     const [loading, setLoading] = useState(true);
     const [coursesError, setCoursesError] = useState('');
 
@@ -23,11 +21,10 @@ const HomePage = () => {
 
         const loadHomeData = async () => {
             setLoading(true);
-            const [coursesRes, categoriesRes, teachersRes, statsRes] = await Promise.allSettled([
+            const [coursesRes, categoriesRes, teachersRes] = await Promise.allSettled([
                 publicApi.getCourses({ limit: 12 }),
                 publicApi.getCategories(),
-                publicApi.getTeachers({ limit: 8 }),
-                publicApi.getStats()
+                publicApi.getTeachers({ limit: 8 })
             ]);
 
             if (!active) return;
@@ -44,10 +41,6 @@ const HomePage = () => {
 
             if (teachersRes.status === 'fulfilled') {
                 setTeachers(teachersRes.value?.data?.items || []);
-            }
-
-            if (statsRes.status === 'fulfilled') {
-                setStats(statsRes.value?.data || null);
             }
 
             setLoading(false);
@@ -69,7 +62,6 @@ const HomePage = () => {
                 />
                 <CategoriesSection categories={categories} loading={loading} />
                 <WhyChooseSection />
-                <StatsSection stats={stats} loading={loading} />
                 <TeacherShowcase teachers={teachers} loading={loading} />
                 <TestimonialsSection testimonials={[]} />
             </main>

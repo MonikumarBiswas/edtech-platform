@@ -10,9 +10,11 @@ import {
     RefreshCw,
     Search,
     ShieldCheck,
+    Trash2,
     Users
 } from 'lucide-react';
 import { adminApi } from '../../api/adminApi';
+import { courseApi } from '../../api/courseApi';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import DashboardLayout from '../../components/layout/DashboardLayout';
@@ -251,6 +253,8 @@ const AdminDashboard = () => {
     const [updatingAccess, setUpdatingAccess] = useState(false);
     const [deleteTeacherTarget, setDeleteTeacherTarget] = useState(null);
     const [deletingTeacher, setDeletingTeacher] = useState(false);
+    const [deleteCourseTarget, setDeleteCourseTarget] = useState(null);
+    const [deletingCourse, setDeletingCourse] = useState(false);
     const [updatingCourseId, setUpdatingCourseId] = useState(null);
     const [updatingRoleId, setUpdatingRoleId] = useState(null);
 
@@ -374,6 +378,23 @@ const AdminDashboard = () => {
         students: 'All Students',
         teachers: 'All Teachers',
         settings: 'Account Settings'
+    };
+
+    const handleDeleteCourse = async () => {
+        if (!deleteCourseTarget) return;
+        setDeletingCourse(true);
+        try {
+            await courseApi.deleteCourse(deleteCourseTarget.course_id);
+            toast.success(`Course "${deleteCourseTarget.course_name}" and all associated content deleted.`);
+            setDeleteCourseTarget(null);
+            await fetchCourses();
+            const dash = await refreshDashboard();
+            if (dash?.stats) setStats(dash.stats);
+        } catch (err) {
+            toast.error(err.message);
+        } finally {
+            setDeletingCourse(false);
+        }
     };
 
     const handleDeleteTeacher = async () => {
@@ -553,14 +574,24 @@ const AdminDashboard = () => {
                                         </div>
                                     </td>
                                     <td className="px-6 py-4 text-right">
-                                        <button
-                                            type="button"
-                                            onClick={() => setEditingCourse(course)}
-                                            className="h-8 px-3 rounded-lg border border-sage/75 bg-white hover:bg-mint text-forest text-xs font-semibold inline-flex items-center gap-1 transition"
-                                        >
-                                            <Edit3 className="w-3.5 h-3.5" />
-                                            Edit
-                                        </button>
+                                        <div className="inline-flex items-center justify-end gap-1.5">
+                                            <button
+                                                type="button"
+                                                onClick={() => setEditingCourse(course)}
+                                                className="h-8 px-3 rounded-lg border border-sage/75 bg-white hover:bg-mint text-forest text-xs font-semibold inline-flex items-center gap-1 transition"
+                                            >
+                                                <Edit3 className="w-3.5 h-3.5" />
+                                                Edit
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setDeleteCourseTarget(course)}
+                                                className="h-8 px-3 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-red-700 text-xs font-semibold inline-flex items-center gap-1 transition"
+                                            >
+                                                <Trash2 className="w-3.5 h-3.5" />
+                                                Delete
+                                            </button>
+                                        </div>
                                     </td>
                                 </tr>
                             ))}
@@ -904,6 +935,16 @@ const AdminDashboard = () => {
                             ? 'Suspend Account'
                             : 'Disable Account'
                 }
+            />
+            <ConfirmModal
+                open={Boolean(deleteCourseTarget)}
+                onClose={() => !deletingCourse && setDeleteCourseTarget(null)}
+                onConfirm={handleDeleteCourse}
+                busy={deletingCourse}
+                title="Delete Course?"
+                description={`Are you sure you want to delete "${deleteCourseTarget?.course_name}"? This will permanently delete the course along with all its associated modules, lessons, materials, videos, and enrollments.`}
+                confirmLabel="Delete Course"
+                danger
             />
             <ConfirmModal
                 open={Boolean(deleteTeacherTarget)}

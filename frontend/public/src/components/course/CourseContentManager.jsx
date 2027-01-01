@@ -46,7 +46,7 @@ const formatDuration = (seconds) => {
     return `${secs}s`;
 };
 
-const CourseContentManager = ({ courseId, onBack, onEditCourse }) => {
+const CourseContentManager = ({ courseId, onBack, onEditCourse, onCourseDeleted }) => {
     const toast = useToast();
     const materialFileRef = useRef(null);
     const videoFileRef = useRef(null);
@@ -346,7 +346,11 @@ const CourseContentManager = ({ courseId, onBack, onEditCourse }) => {
                 await courseApi.deleteCourse(courseId);
                 toast.success('Course and all associated content deleted.');
                 setConfirmTarget(null);
-                onBack?.();
+                if (onCourseDeleted) {
+                    onCourseDeleted(courseId);
+                } else {
+                    onBack?.();
+                }
                 return;
             }
             setConfirmTarget(null);
